@@ -1,0 +1,1 @@
+# Keep directory tracked in Git. Run `python src/data_gen.py` or `python data/download_gwosc.py` to populate HDF5 datasets.

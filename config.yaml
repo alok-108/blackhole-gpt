@@ -1,0 +1,69 @@
+# BlackHoleGPT v1 Configuration
+# Reproducible Physics-Informed Foundation Model for Binary Black Hole Mergers
+
+seed: 42
+
+data:
+  output_path: "data/bbh_v1.h5"
+  gwosc_output_path: "data/gw150914_real.h5"
+  num_samples: 1000
+  fast_num_samples: 100
+  sample_rate: 2048          # Hz
+  duration: 2.0              # seconds
+  seq_len: 4096              # sample_rate * duration
+  f_lower: 30.0              # Hz (inspiral entry frequency)
+  f_upper: 200.0             # Hz (merger frequency reference)
+  approximant: "SEOBNRv4_opt"
+  psd_name: "aLIGOZeroDetHighPower"
+  mass_range: [10.0, 50.0]       # Component masses m1, m2 in solar masses (M_sun)
+  spin_range: [-0.5, 0.5]        # Dimensionless aligned spins (chi_1z, chi_2z)
+  distance_range: [400.0, 1000.0] # Luminosity distance in Mpc
+  split_ratios: [0.8, 0.1, 0.1]  # [train, val, test]
+  augmentation:
+    enabled: true
+    max_time_shift: 48           # +/- samples (~23 ms)
+    scale_range: [0.8, 1.2]      # Random amplitude scaling factor
+    extra_noise_std: 0.03        # Additive Gaussian jitter on normalized noisy input
+
+model:
+  in_channels: 1
+  conv_channels: [32, 64, 128]
+  kernel_size: 7
+  spectral_modes: 420            # Covers 0-210 Hz at Δf=0.5 Hz on L=1024 grid
+  d_model: 128
+  nhead: 8
+  num_transformer_layers: 4
+  dim_feedforward: 512
+  dropout: 0.1
+  param_hidden_dim: 64
+  num_params: 4                  # [mass1, mass2, spin1, spin2]
+  seq_len: 4096
+
+loss:
+  data_weight: 1.0
+  physics_weight: 0.1
+  param_weight: 0.5
+  inspiral_fraction: 0.75        # Enforce wave equation residual over inspiral segment
+  derivative_method: "torch_gradient"  # "torch_gradient" or "finite_diff"
+
+training:
+  batch_size: 32
+  epochs: 30
+  lr: 0.001                      # 1e-3
+  min_lr: 0.00001                # 1e-5 cosine floor
+  weight_decay: 0.0001
+  grad_clip_norm: 1.0
+  early_stopping_patience: 5
+  mixed_precision: true          # Uses torch.amp on CUDA (Colab T4)
+  num_workers: 0                 # Cross-platform safe default (Windows + Colab)
+  checkpoint_dir: "checkpoints"
+  best_checkpoint: "checkpoints/best.pt"
+  history_path: "results/train_history.json"
+  fast:
+    max_samples: 200
+    epochs: 2
+    batch_size: 8
+
+evaluation:
+  results_dir: "results"
+  target_overlap: 0.90

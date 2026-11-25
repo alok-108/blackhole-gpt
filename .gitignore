@@ -1,0 +1,20 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Generated datasets & checkpoints (keep .gitkeep, scripts, and committed benchmark figures in /results)
+data/*.h5
+data/*.hdf5
+checkpoints/*.pt
+results/train_history.json
+
+# Private outreach notes & CVs
+OUTREACH_*.md
+*.pdf
+*.html
