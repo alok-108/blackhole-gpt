@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "blackhole-gpt"
-version = "0.1.0"
+version = "0.2.0"
 description = "Physics-Informed 1D Fourier Neural Operator + Transformer for Binary Black Hole Gravitational-Wave Denoising and Parameter Estimation"
 readme = "README.md"
 license = "MIT"

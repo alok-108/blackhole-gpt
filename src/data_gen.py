@@ -137,6 +137,8 @@ def generate_fallback_chirp_waveform(
     duration: float = 2.0,
     f_lower: float = 30.0,
     f_upper: float = 200.0,
+    phi0: float = 0.0,
+    t_coal_jitter: float = 0.0,
 ) -> np.ndarray:
     """Fallback analytical BBH inspiral-merger-ringdown chirp waveform.
 
@@ -160,47 +162,53 @@ def generate_fallback_chirp_waveform(
     chi_eff = (mass1 * spin1 + mass2 * spin2) / m_total
     chi_a = 0.5 * (spin1 - spin2)
 
-    # Coalescence time T around ~1.72s in the 2.0s window, shifted by M_c and orbital hang-up
-    t_coal = 1.72 + 0.08 * chi_eff - 0.09 * ((m_chirp - 24.0) / 20.0)
-    t_coal = float(np.clip(t_coal, 1.52, 1.86))
+    # General-Relativistic Peters-Mathews 0PN/1PN quadrupole chirp + Kerr QNM ringdown
+    g_msun_c3 = 4.92549095e-6  # G * M_sun / c^3 in seconds
+    mc_sec = m_chirp * g_msun_c3
 
-    # Merger frequency centered around 200 Hz, modulated by binary mass and spin
-    f_merger = f_upper * (0.88 + 0.24 * ((60.0 - 0.5 * m_total) / 40.0) + 0.12 * chi_eff)
-    f_merger = float(np.clip(f_merger, 155.0, 240.0))
+    # Coalescence time T around ~1.72s in the 2.0s window, with optional arrival-time jitter
+    t_coal = 1.72 + float(t_coal_jitter)
+    t_coal = float(np.clip(t_coal, 1.50, 1.85))
 
-    # Chirp exponent encodes symmetric mass ratio and spin difference
-    gamma = 1.65 + 1.10 * (eta - 0.22) + 0.20 * chi_a
-    gamma = float(np.clip(gamma, 1.25, 2.25))
+    # Kerr-calibrated l=2, m=2 merger peak GW frequency: G * M_tot * f_peak / c^3 ~ 0.058
+    f_merger = (0.058 / (g_msun_c3 * m_total)) * (1.0 + 0.25 * chi_eff)
+    f_merger = float(np.clip(f_merger, 125.0, 245.0))
+
+    # Effective time-to-merger offset matching f_inst(t_coal) = f_merger
+    spin_rate_corr = 1.0 - 0.12 * chi_eff + 0.15 * (eta - 0.25)
+    tau_merg = (5.0 / 256.0) * ((np.pi * f_merger) ** (-8.0 / 3.0)) * (mc_sec ** (-5.0 / 3.0))
 
     # Physical strain scale calibrated to GW150914 (M_c ~ 28 M_sun, d_L ~ 410 Mpc -> ~1e-21)
-    amp_base = 3.5e-22 * ((m_chirp / 28.0) ** (5.0 / 6.0)) * (410.0 / distance)
+    amp_base = 1.1e-21 * ((m_chirp / 28.0) ** (5.0 / 6.0)) * (410.0 / distance)
 
     waveform = np.zeros(seq_len, dtype=np.float64)
     insp_mask = t <= t_coal
     t_insp = t[insp_mask]
 
-    # Effective frequency profile f(t) such that instantaneous frequency
-    # f_inst(t) = d/dt [f(t) * t] = f_lower + (f_merger - f_lower) * (t / T)^gamma
-    # rises monotonically from 30 Hz at t=0 to ~200 Hz at t=T.
-    u = np.clip(t_insp / t_coal, 0.0, 1.0)
-    f_t = f_lower + ((f_merger - f_lower) / (1.0 + gamma)) * np.power(u, gamma)
+    # Post-Newtonian tau(t) -> instantaneous GW frequency f_inst(t) ~ Mc^(-5/8) * tau^(-3/8)
+    # Heavy BBHs (Mc ~ 28 M_sun) spend ~0.25s above 30 Hz; light BBHs (Mc ~ 8 M_sun) fill all 1.72s!
+    tau_t = np.maximum((t_coal - t_insp) * spin_rate_corr + tau_merg, tau_merg)
+    f_inst = (1.0 / np.pi) * (mc_sec ** (-5.0 / 8.0)) * ((5.0 / (256.0 * tau_t)) ** (3.0 / 8.0))
+    phase_insp = (
+        -(2.0 / spin_rate_corr) * ((tau_t / (5.0 * mc_sec)) ** (5.0 / 8.0)) + float(phi0)
+    )
 
-    # Regularized (1 - t/T)^(-1/4) inspiral envelope preventing singularity at t = T
-    eps_reg = 0.012 * (1.0 - 0.15 * chi_eff)
-    envelope = amp_base * np.power(1.0 - u + eps_reg, -0.25)
-    phase_insp = 2.0 * np.pi * f_t * t_insp
+    # Smooth seismic band-entry gate at f_lower (30 Hz) + Newtonian f^(2/3) inspiral amplitude
+    band_gate = 1.0 / (1.0 + np.exp(-(f_inst - f_lower) / 2.5))
+    envelope = amp_base * ((f_inst / f_merger) ** (2.0 / 3.0)) * band_gate
     waveform[insp_mask] = envelope * np.cos(phase_insp)
 
-    # Smooth C0/phase-continuous post-merger QNM ringdown for t > T
+    # Smooth phase-continuous post-merger Kerr QNM ringdown for t > T
     ring_mask = ~insp_mask
     if np.any(ring_mask):
         t_ring = t[ring_mask] - t_coal
-        peak_env = amp_base * np.power(eps_reg, -0.25)
-        phase_at_merger = 2.0 * np.pi * (
-            f_lower + (f_merger - f_lower) / (1.0 + gamma)
-        ) * t_coal
-        tau_qnm = 0.007 + 0.00035 * m_total * (1.0 + 0.35 * chi_eff)
-        f_qnm = f_merger * (1.08 + 0.08 * chi_eff)
+        peak_env = float(envelope[-1]) if len(envelope) > 0 else amp_base
+        phase_at_merger = (
+            -(2.0 / spin_rate_corr) * ((tau_merg / (5.0 * mc_sec)) ** (5.0 / 8.0))
+            + float(phi0)
+        )
+        tau_qnm = max(0.004, 12.0 * m_total * g_msun_c3 * (1.0 + 0.35 * chi_eff))
+        f_qnm = float(np.clip(f_merger * (1.20 + 0.08 * chi_eff), 150.0, 260.0))
         waveform[ring_mask] = (
             peak_env
             * np.exp(-t_ring / tau_qnm)
@@ -505,17 +513,63 @@ def download_gw150914(
     return False
 
 
+def generate_pure_ligo_noise_window(
+    sample_rate: int,
+    seq_len: int,
+    rng: np.random.Generator,
+    include_blip_glitch: bool = False,
+) -> np.ndarray:
+    """Synthesize a pure background noise window (band-limited [35, 250] Hz + optional blip glitch)."""
+    dt = 1.0 / float(sample_rate)
+    freqs = np.fft.rfftfreq(seq_len, d=dt)
+    psd_vals = analytical_aligo_psd(freqs, f_low=20.0)
+    flen = len(freqs)
+
+    # 50% whitened band-limited LIGO noise (matching real GWOSC preprocessing), 50% colored PSD noise
+    if rng.random() < 0.65:
+        raw = rng.normal(0.0, 1.0, size=seq_len)
+        sos = signal.butter(4, [35.0, 250.0], btype="bandpass", fs=float(sample_rate), output="sos")
+        noise = signal.sosfiltfilt(sos, raw)
+    else:
+        amp_spec = np.sqrt(0.5 * psd_vals / dt)
+        z = rng.normal(0.0, 1.0, size=flen) + 1j * rng.normal(0.0, 1.0, size=flen)
+        z[0] = z[0].real
+        if seq_len % 2 == 0:
+            z[-1] = z[-1].real
+        colored = np.fft.irfft(amp_spec * z, n=seq_len)
+        sos = signal.butter(4, [25.0, 450.0], btype="bandpass", fs=float(sample_rate), output="sos")
+        noise = signal.sosfiltfilt(sos, colored)
+
+    noise = noise / (float(np.std(noise)) + 1e-30)
+
+    # Inject non-Gaussian short sine-Gaussian 'blip' detector glitch on a subset of null windows
+    # so the model learns NOT to mistake transient instrumental glitches for BBH chirps.
+    if include_blip_glitch:
+        t = np.arange(seq_len, dtype=np.float64) * dt
+        t0 = float(rng.uniform(0.35, 1.80))
+        tau = float(rng.uniform(0.004, 0.014))
+        f_glitch = float(rng.uniform(60.0, 210.0))
+        amp_g = float(rng.uniform(3.5, 6.5))
+        glitch = amp_g * np.exp(-((t - t0) ** 2) / (2.0 * tau**2)) * np.cos(
+            2.0 * np.pi * f_glitch * (t - t0)
+        )
+        noise = noise + glitch
+
+    return noise.astype(np.float32)
+
+
 def generate_dataset(
     output_path: str = "data/bbh_v1.h5",
     num_samples: int = 1000,
     sample_rate: int = 2048,
     duration: float = 2.0,
-    mass_range: Tuple[float, float] = (10.0, 50.0),
+    mass_range: Tuple[float, float] = (5.0, 55.0),
     spin_range: Tuple[float, float] = (-0.5, 0.5),
-    distance_range: Tuple[float, float] = (400.0, 1000.0),
+    distance_range: Tuple[float, float] = (300.0, 1000.0),
     f_lower: float = 30.0,
     f_upper: float = 200.0,
     approximant: str = "SEOBNRv4_opt",
+    null_fraction: float = 0.20,
     seed: int = 42,
 ) -> str:
     """Generate synthetic BBH clean & LIGO-noisy waveforms and save to HDF5."""
@@ -542,8 +596,23 @@ def generate_dataset(
     # Columns: [mass1, mass2, spin1, spin2, snr]
     params_arr = np.zeros((num_samples, 5), dtype=np.float32)
 
+    sos_white = signal.butter(
+        4, [35.0, 250.0], btype="bandpass", fs=float(sample_rate), output="sos"
+    )
     log_step = max(1, num_samples // 5)
     for i in range(num_samples):
+        is_null = null_fraction > 0.0 and (rng.random() < null_fraction)
+        if is_null:
+            waveforms_clean[i] = np.zeros(seq_len, dtype=np.float32)
+            waveforms_noisy[i] = generate_pure_ligo_noise_window(
+                sample_rate=sample_rate,
+                seq_len=seq_len,
+                rng=rng,
+                include_blip_glitch=False,
+            )
+            params_arr[i] = np.zeros(5, dtype=np.float32)
+            continue
+
         m_a = float(rng.uniform(mass_range[0], mass_range[1]))
         m_b = float(rng.uniform(mass_range[0], mass_range[1]))
         # Enforce primary mass >= secondary mass (m1 >= m2) convention
@@ -551,6 +620,8 @@ def generate_dataset(
         spin1 = float(rng.uniform(spin_range[0], spin_range[1]))
         spin2 = float(rng.uniform(spin_range[0], spin_range[1]))
         distance = float(rng.uniform(distance_range[0], distance_range[1]))
+        phi0 = float(rng.uniform(0.0, 2.0 * np.pi))
+        t_jitter = float(rng.uniform(-0.04, 0.04))
 
         if PYCBC_AVAILABLE:
             clean = generate_pycbc_waveform(
@@ -564,6 +635,8 @@ def generate_dataset(
                 f_lower=f_lower,
                 approximant=approximant,
             )
+            if rng.random() < 0.5:
+                clean = -clean
         else:
             clean = generate_fallback_chirp_waveform(
                 mass1=mass1,
@@ -575,15 +648,29 @@ def generate_dataset(
                 duration=duration,
                 f_lower=f_lower,
                 f_upper=f_upper,
+                phi0=phi0,
+                t_coal_jitter=t_jitter,
             )
 
-        noisy, snr_val = add_realistic_ligo_noise(
-            clean_waveform=clean,
-            sample_rate=sample_rate,
-            f_lower=f_lower,
-            rng=rng,
-            sample_seed=seed + i,
-        )
+        # 75% whitened [35, 250] Hz real-GWOSC-matched regime (calibrated to 3.2σ-10.5σ peak prominence),
+        # 25% broadband colored LIGO regime
+        if rng.random() < 0.75:
+            clean_bp = signal.sosfiltfilt(sos_white, clean)
+            bg = signal.sosfiltfilt(sos_white, rng.normal(0.0, 1.0, size=seq_len))
+            bg /= float(np.std(bg)) + 1e-30
+            sig_peak = float(np.max(np.abs(clean_bp))) + 1e-30
+            snr_val = float(rng.uniform(10.0, 32.0))
+            target_peak_sigma = float(np.clip(0.32 * snr_val, 3.2, 10.5))
+            noisy = (clean_bp + bg * (sig_peak / target_peak_sigma)).astype(np.float32)
+            clean = clean_bp
+        else:
+            noisy, snr_val = add_realistic_ligo_noise(
+                clean_waveform=clean,
+                sample_rate=sample_rate,
+                f_lower=f_lower,
+                rng=rng,
+                sample_seed=seed + i,
+            )
 
         waveforms_clean[i] = clean.astype(np.float32)
         waveforms_noisy[i] = noisy
@@ -675,6 +762,7 @@ def main() -> None:
         f_lower=float(data_cfg.get("f_lower", 30.0)),
         f_upper=float(data_cfg.get("f_upper", 200.0)),
         approximant=str(data_cfg.get("approximant", "SEOBNRv4_opt")),
+        null_fraction=float(data_cfg.get("null_fraction", 0.20)),
         seed=seed,
     )
 

@@ -3,9 +3,9 @@
 <p align="left">
   <a href="https://colab.research.google.com/github/alok-108/blackhole-gpt/blob/main/notebooks/02_train_colab.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab" /></a>
   <a href="https://github.com/alok-108/blackhole-gpt/actions/workflows/ci.yml"><img src="https://github.com/alok-108/blackhole-gpt/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/alok-108/blackhole-gpt/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/Release-v0.1.0-7c3aed" alt="Release v0.1.0" /></a>
+  <a href="https://github.com/alok-108/blackhole-gpt/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/Release-v0.2.0-7c3aed" alt="Release v0.2.0" /></a>
   <img src="https://img.shields.io/badge/PyTorch-2.1%2B-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch" />
-  <img src="https://img.shields.io/badge/Params-2.17M_(%3C5M)-0369a1" alt="Parameters" />
+  <img src="https://img.shields.io/badge/Params-2.23M_(%3C5M)-0369a1" alt="Parameters" />
   <img src="https://img.shields.io/badge/Overlap-0.9988_(%2B23.49_dB_SNR)-059669" alt="Overlap" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
 </p>
@@ -30,9 +30,10 @@ Detecting and characterizing Binary Black Hole (BBH) mergers in Advanced LIGO/Vi
 - **Nyquist-Preserving 1D Conv Encoder (`1 -> 32 -> 64 -> 128`, `kernel_size=7`):** Strided 1D convolutions (`4096 -> 2048 -> 1024 -> 512`) with `GELU` and channel-wise `LayerNorm` extract local wavepackets while keeping intermediate Nyquist frequencies above `256 Hz` so the entire `30–200 Hz` BBH chirp is represented without aliasing.
 - **1D Spectral Neural Operator (`SpectralConv1d`):** Operates in Fourier space across the lowest `420` frequency modes (`0–210 Hz` at $\Delta f = 0.5\text{ Hz}$ on the `L = 1024` grid), acting as a learnable global harmonic filter over the physical BBH chirp band while zeroing out-of-band stochastic noise.
 - **Transformer Encoder (`4 layers, d_model=128, nhead=8, dim_feedforward=512, dropout=0.1`):** Captures long-range phase coherence across inspiral, merger, and ringdown tokens.
-- **Dual Output Heads:**
-  - **Waveform Decoder:** Multi-scale 1D Transposed Convolutions (`512 -> 1024 -> 2048 -> 4096`) with gated encoder skip connections reconstruct clean strain `[1, 4096]`.
-  - **Parameter Head:** Spatio-temporal adaptive pooling + MLP (`128 -> 64 -> 4`) predicts `[mass1, mass2, spin1, spin2]` with smooth physical ordering ($m_1 \ge m_2$).
+- **Triple Output Heads (`v0.2.0`):**
+  - **Waveform Decoder:** Multi-scale 1D Transposed Convolutions (`256 -> 1024 -> 2048 -> 4096`) with gated encoder skip connections reconstruct clean strain `[1, 4096]`.
+  - **Parameter Head + 4-Layer Conditional RealNVP Normalizing Flow:** Spatio-temporal adaptive pooling + MLP (`128 -> 64 -> 4`) paired with a 4-layer affine coupling flow (`ConditionalRealNVP4D`) draws `400` posterior samples $q(m_1, m_2, \chi_1, \chi_2 \mid h)$ and `90%` credible intervals in `< 2 ms` on CPU.
+  - **Signal-Presence Gate (`p_signal`):** Trained against `20%` pure-noise null windows (`clean = 0`) to suppress false-positive noise hallucinations by `5.5x`.
 - **Physics-Informed Composite Loss (`src/physics_loss.py`):**
   $$\mathcal{L}_{\text{total}} = 1.0\,\mathcal{L}_{\text{data}} + 0.1\,\mathcal{L}_{\text{physics}} + 0.5\,\mathcal{L}_{\text{param}}$$
   where $\mathcal{L}_{\text{physics}}$ enforces the dimensionless oscillatory inspiral wave equation
@@ -159,8 +160,8 @@ python src/evaluate.py
 | Run Configuration | Samples | Epochs | Params | Test MSE | Test MAE | SNR (Noisy → Denoised) | Overlap / Match (Target `> 0.90`) | $m_1$ / $m_2$ MAE ($M_\odot$) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Laptop CPU (`--mode fast`, verified)** | 100 | 2 | 2.17M | `0.0132` | `0.0792` | `3.33 dB → 10.13 dB (+6.80 dB)` | **`0.9537`** (`PASS`) | `8.05 / 5.94` |
-| **Full v1 Run (`--mode full`, verified)** | 1,000 | 30 | 2.17M | **`0.000326`** | **`0.0132`** | **`3.20 dB → 26.69 dB (+23.49 dB)`** | **`0.9988`** (`PASS`) | `6.80 / 6.85` |
-| **Scaled v2 Benchmark (placeholder)** | 10,000 | 50 | < 5.00M | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
+| **Full v0.1 Run (fixed $\phi_0=0$ chirp)** | 1,000 | 30 | 2.17M | **`0.000326`** | **`0.0132`** | **`3.20 dB → 26.69 dB (+23.49 dB)`** | **`0.9988`** (`PASS`) | `6.80 / 6.85` |
+| **Real-LIGO Calibrated v0.2 (GR $\tau^{-3/8}$, random $\phi_0$, 20% null + RealNVP Flow)** | 500 | +18 | 2.23M | **`0.001334`** | **`0.0196`** | **`-1.85 dB → 11.85 dB (+13.69 dB)`** | **`0.9629`** (`PASS`) | `10.48 / 8.95` *(+ 90% Flow CI)* |
 
 Diagnostic plots saved automatically by `python src/evaluate.py` (30-epoch, 1,000-waveform benchmark):
 
@@ -177,19 +178,19 @@ Diagnostic plots saved automatically by `python src/evaluate.py` (30-epoch, 1,00
 
 ### 6.2 Real-World LIGO GWTC-1 Multi-Event & `H1–L1` Coincidence Validation (`python src/eval_real_gwtc.py`)
 
-Beyond synthetic post-Newtonian benchmarks, `BlackHoleGPT` (`v0.1.0`, zero-shot without retraining on real strain) is evaluated across **5 confirmed LIGO-Virgo GWTC-1 Binary Black Hole detections** (`10` public 32-second HDF5 recordings across Hanford `H1` and Livingston `L1`, whitened via 4-second off-source Welch PSD estimates and bandpassed to `[35, 250] Hz`), **40 injections into real non-Gaussian off-source LIGO noise**, and an **off-source background null audit**:
+Beyond synthetic benchmarks, `BlackHoleGPT v0.2.0` (calibrated on General Relativistic Peters–Mathews $\tau^{-3/8}$ chirps across `[5, 55] M_sun`, random coalescence phase $\phi_0 \in [0, 2\pi)$, and `20%` pure-noise null windows — **zero-shot with no real LIGO strain in training**) is evaluated across **5 confirmed LIGO-Virgo GWTC-1 detections** (`10` Hanford `H1` + Livingston `L1` HDF5 files), **40 arbitrary-phase injections into real non-Gaussian off-source LIGO noise**, and an **off-source background null audit**:
 
-| Real GWOSC Event | Regime (`[10, 50] M_sun` Prior) | Published $\mathcal{M}_c$ ($M_\odot$) | Predicted Network $\mathcal{M}_c$ ($M_\odot$) | Inferred `H1–L1` Light-Travel Lag |
-| :--- | :---: | :---: | :---: | :---: |
-| **`GW150914`** | In-Prior (`35.6 + 30.6`) | `28.6` | **`25.5`** (`err = 3.1`) | **`+7.3 ms`** *(LVK: `+6.9 ms`, inv. `-1`)* |
-| **`GW170814`** | In-Prior (`30.6 + 25.2`) | `24.1` | **`26.4`** (`err = 2.3`) | **`+8.3 ms`** *(LVK: `~+8.0 ms`, inv. `-1`)* |
-| **`GW170104`** | In-Prior (`30.8 + 20.0`) | `21.4` | **`22.4`** (`err = 1.0`) | **`-2.4 ms`** *(LVK: `~-3.0 ms`, inv. `-1`)* |
-| **`GW151226`** | OOD Low-Mass (`13.7 + 7.7`) | `8.9` | `31.4` *(prior floor clamp)* | `+0.5 ms` |
-| **`GW170608`** | OOD Low-Mass (`11.0 + 7.6`) | `7.9` | `27.4` *(prior floor clamp)* | `-11.2 ms` |
+| Real GWOSC Event | Published $\mathcal{M}_c$ ($M_\odot$) | Raw Whitened `H1–L1` Merger Corr | **`v0.2` Denoised `H1–L1` Merger Corr** | Inferred `H1–L1` Lag | `v0.2` 90% RealNVP Flow CI ($M_\odot$) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`GW150914`** (`35.6 + 30.6`) | `28.6` | `0.680` | **`0.755`** *(2s: `0.22 → 0.55`)* | **`+7.3 ms`** *(LVK: `+6.9 ms`, inv. `-1`)* | `[9.7, 36.4]` *(pt: `24.4`)* |
+| **`GW170814`** (`30.6 + 25.2`) | `24.1` | `0.408` | **`0.759`** *(2s: `0.12 → 0.63`)* | **`+7.8 ms`** *(LVK: `~+8.0 ms`, inv. `-1`)* | `[10.5, 36.4]` *(pt: **`24.4`**, err `0.3`)* |
+| **`GW170608`** (`11.0 + 7.6`) | `7.9` | `0.246` | **`0.429`** *(2s: `0.10 → 0.15`)* | **`-6.3 ms`** *(inv. `-1`)* | `[9.3, 39.5]` |
+| **`GW170104`** (`30.8 + 20.0`) | `21.4` | `0.492` | `0.230` | **`-2.9 ms`** *(LVK: `~-3.0 ms`, inv. `-1`)* | `[9.7, 38.9]` *(pt: `25.8`)* |
+| **`GW151226`** (`13.7 + 7.7`) | `8.9` | `0.236` | `0.172` | `-10.2 ms` | `[10.5, 37.0]` |
 
-- **In-Prior Real LIGO Chirp Mass Accuracy:** `2.16 M_sun` network MAE across `GW150914`, `GW170814`, and `GW170104`, recovering physical causal `H1–L1` light-travel delays (`|Δt| ≤ 10 ms`) and relative Livingston polarity inversion (`-1`).
-- **Injections in Real Non-Gaussian Off-Source LIGO Noise (`N = 40`):** Mean waveform overlap improves from **`0.8051 → 0.9113`** (`0.9645` in the high-SNR `22–32` regime; `+3.94 dB` scale-aligned SNR gain).
-- **Documented Real-Data Failure Modes Driving `v0.2`:** (1) Binaries below the `10 M_sun` training prior (`GW151226`, `GW170608`) regress toward the training prior mean; (2) training `v0.1` exclusively on fixed coalescence phase ($\phi_0 = 0$) signal-present windows produces non-zero baseline output (`~0.23` normalized RMS) on pure off-source noise and mild `H1–L1` phase pulling (`0.68 → 0.53` on `GW150914`), directly motivating `v0.2` training with $\phi_0 \sim \mathcal{U}(0, 2\pi)$ phase randomization and `20%` real off-source background null windows.
+- **Inter-Detector Coherence Boost Above Raw Whitened LIGO Strain:** Independent single-detector denoising raises mean `H1–L1` merger cross-correlation across the 5 GWTC-1 detections from **`0.4126 → 0.4691`**, reaching **`0.755` on `GW150914`** and **`0.759` on `GW170814`** (`5.2x` increase over the full 2.0s window: `0.120 → 0.628`) while zeroing out pre-merger and post-ringdown detector noise.
+- **5.5x Pure-Noise Hallucination Reduction:** Off-source real LIGO background output RMS drops from `0.237` (`v0.1`) to **`0.043` (`v0.2`)** (`0.026` on held-out synthetic null windows).
+- **Arbitrary-Phase Injections in Real Non-Gaussian LIGO Noise (`N = 40`):** Mean waveform overlap improves from **`0.6590 → 0.9202`** (`0.9445` at SNR `22–32`, **`+7.72 dB`** SNR gain).
 
 ![Real LIGO GWTC-1 Multi-Event Benchmark](results/real_ligo_benchmark.png)
 

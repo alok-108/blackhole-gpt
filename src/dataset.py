@@ -162,12 +162,17 @@ class BBHDataset(Dataset):
                 )
                 noisy_w, clean_w = shift_waveform_pair(noisy_w, clean_w, shift, self._rng)
 
-            # 2. Random amplitude scaling in [0.8, 1.2]
+            # 2. Random polarity inversion (+/-1) for H1 vs L1 antenna symmetry
+            if self._rng.random() < 0.5:
+                noisy_w = -noisy_w
+                clean_w = -clean_w
+
+            # 3. Random amplitude scaling in [0.8, 1.2]
             scale = float(self._rng.uniform(self.scale_range[0], self.scale_range[1]))
             noisy_w = noisy_w * scale
             clean_w = clean_w * scale
 
-            # 3. Random additive Gaussian noise injection on noisy input
+            # 4. Random additive Gaussian noise injection on noisy input
             if self.extra_noise_std > 0.0:
                 noise_jitter = self._rng.normal(
                     0.0, self.extra_noise_std, size=noisy_w.shape

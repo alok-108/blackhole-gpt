@@ -13,9 +13,10 @@ data:
   f_upper: 200.0
   approximant: "SEOBNRv4_opt"
   psd_name: "aLIGOZeroDetHighPower"
-  mass_range: [10.0, 50.0]
+  mass_range: [5.0, 55.0]
   spin_range: [-0.5, 0.5]
-  distance_range: [400.0, 1000.0]
+  distance_range: [300.0, 1000.0]
+  null_fraction: 0.20
   split_ratios: [0.8, 0.1, 0.1]
   augmentation:
     enabled: true

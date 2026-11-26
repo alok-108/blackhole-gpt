@@ -43,7 +43,7 @@ def deploy(username: str) -> None:
     create_repo(repo_id=model_repo, repo_type="model", exist_ok=True, token=token)
     api.upload_file(
         path_or_fileobj=str(ckpt_path),
-        path_in_repo="blackhole_gpt_v0.1.0.pt",
+        path_in_repo="blackhole_gpt_v0.2.0.pt",
         repo_id=model_repo,
         repo_type="model",
     )
@@ -61,12 +61,13 @@ tags:
   - ligo
   - physics-informed-machine-learning
   - fourier-neural-operator
+  - normalizing-flows
   - astrophysics
 ---
 
-# BlackHoleGPT v0.1.0 — Physics-Informed Gravitational-Wave Neural Operator
+# BlackHoleGPT v0.2.0 — Physics-Informed Gravitational-Wave Neural Operator
 
-Pretrained 2.17M-parameter 1D Fourier Neural Operator (`420` spectral modes, `0–210 Hz`) + 4-Layer Transformer trained with a dimensionless post-Newtonian inspiral wave-equation residual loss.
+Pretrained 2.2M-parameter 1D Fourier Neural Operator (`420` spectral modes, `0–210 Hz`) + 4-Layer Transformer + 4-Layer Conditional RealNVP Normalizing Flow (`5–55 M_sun`, arbitrary coalescence phase, `20%` null-window suppression).
 
 ## Quickstart (`pip install blackhole-gpt`)
 

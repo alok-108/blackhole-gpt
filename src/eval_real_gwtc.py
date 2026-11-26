@@ -363,7 +363,7 @@ def run_real_gwtc_benchmark(
             den_on, params_on, lat_ms = predict_strain(
                 on_norm, checkpoint_path=checkpoint_path, config_path=config_path, model=model
             )
-            den_off, _, _ = predict_strain(
+            den_off, params_off, _ = predict_strain(
                 off_norm, checkpoint_path=checkpoint_path, config_path=config_path, model=model
             )
 
@@ -384,6 +384,8 @@ def run_real_gwtc_benchmark(
                     "den_off_norm_rms": float(np.sqrt(np.mean(den_off**2))),
                     "den_on_phys_rms": den_on_phys_rms,
                     "den_off_phys_rms": den_off_phys_rms,
+                    "sig_prob_on": float(params_on.get("signal_prob", 1.0)),
+                    "sig_prob_off": float(params_off.get("signal_prob", 0.0)),
                 }
             )
 
@@ -420,12 +422,19 @@ def run_real_gwtc_benchmark(
                 l1_aligned = core_pol * l1_d
             lag_ms = core_lag_ms
 
-            # Network-averaged mass & chirp-mass predictions across H1 and L1
+            # Network-averaged mass, chirp-mass & 90% credible intervals across H1 and L1
             p_h1 = det_outputs["H1"]["params"]
             p_l1 = det_outputs["L1"]["params"]
             m1_net = 0.5 * (p_h1["mass1_msun"] + p_l1["mass1_msun"])
             m2_net = 0.5 * (p_h1["mass2_msun"] + p_l1["mass2_msun"])
             mc_net = compute_chirp_mass(m1_net, m2_net)
+            ci_h1 = p_h1.get("chirp_mass_ci90", [mc_net - 3.0, mc_net + 3.0])
+            ci_l1 = p_l1.get("chirp_mass_ci90", [mc_net - 3.0, mc_net + 3.0])
+            mc_ci90 = [round(0.5 * (ci_h1[0] + ci_l1[0]), 2), round(0.5 * (ci_h1[1] + ci_l1[1]), 2)]
+            sig_prob_net = 0.5 * (
+                float(p_h1.get("signal_prob", 1.0)) + float(p_l1.get("signal_prob", 1.0))
+            )
+            min_prior_m = float(getattr(model, "mass_range", (5.0, 55.0))[0])
 
             row = {
                 "event": event_name,
@@ -436,8 +445,10 @@ def run_real_gwtc_benchmark(
                 "pred_m1_net": round(m1_net, 2),
                 "pred_m2_net": round(m2_net, 2),
                 "pred_chirp_mass_net": round(mc_net, 2),
+                "pred_chirp_mass_ci90": mc_ci90,
                 "chirp_mass_abs_err": round(abs(mc_net - meta["chirp_mass"]), 2),
-                "in_training_mass_prior": bool(meta["m2"] >= 10.0),
+                "network_signal_prob": round(sig_prob_net, 3),
+                "in_training_mass_prior": bool(meta["m2"] >= min_prior_m),
                 "raw_h1_l1_corr_2s": round(raw_full_corr, 4),
                 "denoised_h1_l1_corr_2s": round(den_full_corr, 4),
                 "raw_h1_l1_corr_merger_0p4s": round(raw_core_corr, 4),
@@ -469,21 +480,26 @@ def run_real_gwtc_benchmark(
     inj_bins: Dict[str, List[float]] = {"Low (SNR 10-15)": [], "Mid (SNR 15-22)": [], "High (SNR 22-32)": []}
 
     if off_source_pool:
+        sos_bp = signal.butter(4, [35.0, 250.0], btype="bandpass", fs=2048.0, output="sos")
         for idx in range(40):
             real_noise = off_source_pool[idx % len(off_source_pool)].copy()
             real_noise_unit = real_noise / (float(np.std(real_noise)) + 1e-12)
 
-            m_a = float(rng.uniform(12.0, 48.0))
-            m_b = float(rng.uniform(12.0, 48.0))
+            m_a = float(rng.uniform(7.0, 50.0))
+            m_b = float(rng.uniform(7.0, 50.0))
             m1, m2 = (m_a, m_b) if m_a >= m_b else (m_b, m_a)
             s1 = float(rng.uniform(-0.45, 0.45))
             s2 = float(rng.uniform(-0.45, 0.45))
-            clean = generate_fallback_chirp_waveform(m1, m2, s1, s2, distance=500.0)
+            phi0 = float(rng.uniform(0.0, 2.0 * np.pi))
+            clean_raw = generate_fallback_chirp_waveform(
+                m1, m2, s1, s2, distance=500.0, phi0=phi0
+            )
+            clean = signal.sosfiltfilt(sos_bp, clean_raw)
 
             mf_snr = float(rng.uniform(10.0, 32.0))
-            td_snr = float(np.clip(mf_snr / 13.5, 0.85, 2.50))
-            sig_rms = float(np.sqrt(np.mean(clean**2))) + 1e-30
-            noisy_real = clean + real_noise_unit * (sig_rms / td_snr)
+            target_peak_sigma = float(np.clip(0.32 * mf_snr, 3.3, 10.2))
+            sig_peak = float(np.max(np.abs(clean))) + 1e-30
+            noisy_real = clean + real_noise_unit * (sig_peak / target_peak_sigma)
 
             clean_norm = normalize_per_sample_max(clean.astype(np.float32))
             noisy_norm = normalize_per_sample_max(noisy_real.astype(np.float32))
@@ -587,6 +603,16 @@ def run_real_gwtc_benchmark(
             else 0.0,
             "mean_denoised_off_norm_rms": round(
                 float(np.mean([x["den_off_norm_rms"] for x in null_audit_rows])), 4
+            )
+            if null_audit_rows
+            else 0.0,
+            "mean_signal_prob_on_source": round(
+                float(np.mean([x["sig_prob_on"] for x in null_audit_rows])), 3
+            )
+            if null_audit_rows
+            else 0.0,
+            "mean_signal_prob_off_source": round(
+                float(np.mean([x["sig_prob_off"] for x in null_audit_rows])), 3
             )
             if null_audit_rows
             else 0.0,
@@ -698,34 +724,42 @@ def run_real_gwtc_benchmark(
         ax_c.legend(loc="lower right", fontsize=8.5)
         ax_c.grid(True, axis="y", alpha=0.25)
 
-        # Panel D: Network Chirp Mass Prediction vs GWTC-1 Catalog (In-Prior vs Low-Mass OOD)
+        # Panel D: Network Chirp Mass Prediction + 90% RealNVP Credible Intervals vs GWTC-1 Catalog
         ax_d = axes[1, 1]
         for r in event_summaries:
             color = "#059669" if r["in_training_mass_prior"] else "#d97706"
             marker = "o" if r["in_training_mass_prior"] else "s"
-            ax_d.scatter(
+            ci_lo, ci_hi = r["pred_chirp_mass_ci90"]
+            y_val = r["pred_chirp_mass_net"]
+            yerr_low = max(0.2, y_val - ci_lo)
+            yerr_high = max(0.2, ci_hi - y_val)
+            ax_d.errorbar(
                 r["published_chirp_mass"],
-                r["pred_chirp_mass_net"],
+                y_val,
+                yerr=[[yerr_low], [yerr_high]],
+                fmt=marker,
                 color=color,
-                marker=marker,
-                s=85,
+                ecolor="#64748b",
+                elinewidth=1.3,
+                capsize=3.5,
+                markersize=7.5,
                 zorder=4,
             )
             ax_d.annotate(
                 r["event"],
-                (r["published_chirp_mass"], r["pred_chirp_mass_net"]),
+                (r["published_chirp_mass"], y_val),
                 textcoords="offset points",
                 xytext=(6, 4),
                 fontsize=8.5,
             )
-        ax_d.plot([5, 35], [5, 35], color="#334155", ls="--", lw=1.2, label="Ideal 1:1")
-        ax_d.axvspan(8.7, 43.5, color="#ecfdf5", alpha=0.5, label="Training M_c Prior ([10,50] M_sun)")
-        ax_d.set_xlim(5, 35)
-        ax_d.set_ylim(5, 35)
+        ax_d.plot([4, 38], [4, 38], color="#334155", ls="--", lw=1.2, label="Ideal 1:1")
+        ax_d.axvspan(4.3, 47.8, color="#ecfdf5", alpha=0.5, label="v0.2 M_c Prior ([5, 55] M_sun)")
+        ax_d.set_xlim(4, 38)
+        ax_d.set_ylim(4, 38)
         ax_d.set_xlabel("Published GWTC-1 Chirp Mass M_c (M_sun)")
-        ax_d.set_ylabel("Predicted Network Chirp Mass M_c (M_sun)")
+        ax_d.set_ylabel("Predicted Network M_c + 90% Flow CI (M_sun)")
         ax_d.set_title(
-            "(d) Real GWTC-1 Chirp Mass: In-Prior Accuracy vs. Low-Mass Prior Floor",
+            "(d) Real GWTC-1 Chirp Mass & 90% RealNVP Credible Intervals",
             fontsize=10.5,
             fontweight="bold",
         )

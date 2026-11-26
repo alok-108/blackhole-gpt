@@ -15,9 +15,10 @@ data:
   f_upper: 200.0             # Hz (merger frequency reference)
   approximant: "SEOBNRv4_opt"
   psd_name: "aLIGOZeroDetHighPower"
-  mass_range: [10.0, 50.0]       # Component masses m1, m2 in solar masses (M_sun)
+  mass_range: [5.0, 55.0]        # Component masses m1, m2 in solar masses (M_sun) — covers low-mass GW151226/GW170608
   spin_range: [-0.5, 0.5]        # Dimensionless aligned spins (chi_1z, chi_2z)
-  distance_range: [400.0, 1000.0] # Luminosity distance in Mpc
+  distance_range: [300.0, 1000.0] # Luminosity distance in Mpc
+  null_fraction: 0.20            # 20% pure-noise + blip-glitch null windows (clean = 0)
   split_ratios: [0.8, 0.1, 0.1]  # [train, val, test]
   augmentation:
     enabled: true

@@ -47,11 +47,16 @@ logger = logging.getLogger("BlackHoleGPT.train")
 
 
 def compute_batch_overlap(pred: torch.Tensor, target: torch.Tensor) -> float:
-    """Compute mean normalized inner product (cosine overlap) across batch."""
+    """Compute mean normalized inner product (cosine overlap) across signal-present samples."""
     p = pred.squeeze(1).float()
     t = target.squeeze(1).float()
-    num = torch.sum(p * t, dim=-1)
-    den = torch.linalg.norm(p, dim=-1) * torch.linalg.norm(t, dim=-1) + 1e-12
+    sig_mask = torch.amax(torch.abs(t), dim=-1) > 1e-4
+    if not torch.any(sig_mask):
+        return 1.0
+    p_s = p[sig_mask]
+    t_s = t[sig_mask]
+    num = torch.sum(p_s * t_s, dim=-1)
+    den = torch.linalg.norm(p_s, dim=-1) * torch.linalg.norm(t_s, dim=-1) + 1e-12
     return float(torch.mean(num / den).item())
 
 
@@ -88,8 +93,16 @@ def train_one_epoch(
             p_sub = params[start:end].to(device, non_blocking=True)
 
             with torch.amp.autocast(device_type=device.type, enabled=use_amp):
-                clean_pred, params_pred = model(n_sub)
-                loss, loss_dict = criterion(clean_pred, c_sub, params_pred, p_sub)
+                clean_pred, params_pred, sig_logit, emb = model.forward_full(n_sub)
+                flow_nll = model.compute_flow_nll(p_sub, emb)
+                loss, loss_dict = criterion(
+                    clean_pred,
+                    c_sub,
+                    params_pred,
+                    p_sub,
+                    signal_logit=sig_logit,
+                    flow_nll=flow_nll,
+                )
                 scaled_sub_loss = loss * weight
 
             scaler.scale(scaled_sub_loss).backward()
@@ -141,11 +154,25 @@ def validate(
         params = params.to(device, non_blocking=True)
 
         with torch.amp.autocast(device_type=device.type, enabled=use_amp):
-            clean_pred, params_pred = model(noisy)
-            _, loss_dict = criterion(clean_pred, clean, params_pred, params)
+            clean_pred, params_pred, sig_logit, emb = model.forward_full(noisy)
+            flow_nll = model.compute_flow_nll(params, emb)
+            _, loss_dict = criterion(
+                clean_pred,
+                clean,
+                params_pred,
+                params,
+                signal_logit=sig_logit,
+                flow_nll=flow_nll,
+            )
 
         ov = compute_batch_overlap(clean_pred, clean)
-        mass_mae = float(F.l1_loss(params_pred[:, :2], params[:, :2]).item())
+        sig_mask = torch.amax(torch.abs(clean.squeeze(1)), dim=-1) > 1e-4
+        if torch.any(sig_mask):
+            mass_mae = float(
+                F.l1_loss(params_pred[sig_mask, :2], params[sig_mask, :2]).item()
+            )
+        else:
+            mass_mae = 0.0
 
         for k in ("total", "data", "physics", "param"):
             totals[k] += loss_dict[k] * batch_sz
@@ -162,6 +189,7 @@ def run_training(
     epochs_override: int | None = None,
     batch_size_override: int | None = None,
     data_path_override: str | None = None,
+    init_checkpoint: str | None = None,
 ) -> Dict[str, Any]:
     """Execute full or fast training pipeline and save best checkpoint + history."""
     seed = int(cfg.get("seed", 42))
@@ -241,6 +269,21 @@ def run_training(
     )
 
     model = build_model_from_config(cfg).to(device)
+    if init_checkpoint is not None:
+        init_p = Path(init_checkpoint)
+        if not init_p.is_absolute() and not init_p.exists():
+            init_p = PROJECT_ROOT / init_checkpoint
+        if init_p.exists():
+            init_ckpt = torch.load(init_p, map_location=device, weights_only=False)
+            raw_sd = init_ckpt.get("model_state_dict", init_ckpt)
+            filtered_sd = {
+                k: v
+                for k, v in raw_sd.items()
+                if k not in ("param_center", "param_half_span")
+            }
+            model.load_state_dict(filtered_sd, strict=False)
+            logger.info("Warm-started backbone weights from %s", init_p)
+
     total_params = print_model_summary(model)
     criterion = build_loss_from_config(cfg).to(device)
 
@@ -351,7 +394,6 @@ def run_training(
                 {
                     "epoch": epoch,
                     "model_state_dict": model.state_dict(),
-                    "optimizer_state_dict": optimizer.state_dict(),
                     "best_val_loss": best_val_loss,
                     "val_metrics": val_metrics,
                     "total_params": total_params,
@@ -413,6 +455,12 @@ def main() -> None:
     parser.add_argument(
         "--data_path", type=str, default=None, help="Optional override for HDF5 dataset path."
     )
+    parser.add_argument(
+        "--init_checkpoint",
+        type=str,
+        default=None,
+        help="Optional pretrained checkpoint to warm-start backbone weights.",
+    )
     args = parser.parse_args()
 
     cfg = load_config(args.config)
@@ -423,6 +471,7 @@ def main() -> None:
         epochs_override=args.epochs,
         batch_size_override=args.batch_size,
         data_path_override=args.data_path,
+        init_checkpoint=args.init_checkpoint,
     )
 
 

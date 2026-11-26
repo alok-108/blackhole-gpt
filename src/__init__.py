@@ -1,6 +1,6 @@
 """BlackHoleGPT: Physics-Informed Neural Operator + Transformer for BBH Gravitational Waves."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .data_gen import (
     analytical_aligo_psd,
@@ -13,6 +13,7 @@ from .dataset import BBHDataset, normalize_per_sample_max
 from .inference import load_pretrained_model, predict_strain
 from .model import (
     BlackHoleGPT,
+    ConditionalRealNVP4D,
     SpectralConv1d,
     build_model_from_config,
     count_parameters,

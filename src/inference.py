@@ -69,7 +69,7 @@ def load_pretrained_model(
             ckpt = torch.load(ckpt_file, map_location=device, weights_only=False)
             cfg = ckpt.get("config", load_config(config_path))
             model = build_model_from_config(cfg).to(device)
-            model.load_state_dict(ckpt["model_state_dict"])
+            model.load_state_dict(ckpt["model_state_dict"], strict=False)
             model.eval()
             return model
 
@@ -106,24 +106,11 @@ def predict_strain(
     else:
         model.eval()
 
-    norm_strain = normalize_per_sample_max(np.asarray(noisy_strain, dtype=np.float32))
-    tensor_in = torch.from_numpy(norm_strain).view(1, 1, -1).to(device)
-
     t0 = time.perf_counter()
-    clean_pred, params_pred = model(tensor_in)
+    denoised, pred_dict = model.predict(noisy_strain)
     if device.type == "cuda":
         torch.cuda.synchronize()
     latency_ms = (time.perf_counter() - t0) * 1000.0
-
-    denoised = clean_pred.squeeze().cpu().numpy()
-    p = params_pred.squeeze().cpu().numpy()
-    pred_dict = {
-        "mass1_msun": float(p[0]),
-        "mass2_msun": float(p[1]),
-        "chirp_mass_msun": float(((p[0] * p[1]) ** 0.6) / ((p[0] + p[1]) ** 0.2)),
-        "spin1": float(p[2]),
-        "spin2": float(p[3]),
-    }
     return denoised, pred_dict, latency_ms
 
 

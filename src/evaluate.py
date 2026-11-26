@@ -268,27 +268,30 @@ def evaluate_checkpoint(
     )
 
     model = build_model_from_config(cfg).to(device)
-    model.load_state_dict(ckpt["model_state_dict"])
+    model.load_state_dict(ckpt["model_state_dict"], strict=False)
     model.eval()
 
     noisy_list, clean_list, pred_list = [], [], []
     p_true_list, p_pred_list = [], []
+    sig_prob_list = []
 
     for noisy, clean, params in test_loader:
         noisy_dev = noisy.to(device)
-        clean_pred, params_pred = model(noisy_dev)
+        clean_pred, params_pred, sig_logit, _ = model.forward_full(noisy_dev)
 
         noisy_list.append(noisy.squeeze(1).numpy())
         clean_list.append(clean.squeeze(1).numpy())
         pred_list.append(clean_pred.squeeze(1).cpu().numpy())
         p_true_list.append(params.numpy())
         p_pred_list.append(params_pred.cpu().numpy())
+        sig_prob_list.append(torch.sigmoid(sig_logit).cpu().numpy())
 
     noisy_all = np.concatenate(noisy_list, axis=0)
     clean_all = np.concatenate(clean_list, axis=0)
     pred_all = np.concatenate(pred_list, axis=0)
     p_true_all = np.concatenate(p_true_list, axis=0)
     p_pred_all = np.concatenate(p_pred_list, axis=0)
+    sig_prob_all = np.concatenate(sig_prob_list, axis=0)
 
     sample_rate = int(cfg.get("data", {}).get("sample_rate", 2048))
     f_lower = float(cfg.get("data", {}).get("f_lower", 30.0))
@@ -296,19 +299,24 @@ def evaluate_checkpoint(
     mse = float(np.mean((pred_all - clean_all) ** 2))
     mae = float(np.mean(np.abs(pred_all - clean_all)))
 
+    # Separate signal-present BBH windows from pure-noise null windows
+    sig_mask = np.max(np.abs(clean_all), axis=-1) > 1e-4
+    null_mask = ~sig_mask
+    sig_indices = np.where(sig_mask)[0]
+
     snr_noisy_vals = [
-        compute_scale_aligned_snr_db(noisy_all[i], clean_all[i]) for i in range(len(clean_all))
+        compute_scale_aligned_snr_db(noisy_all[i], clean_all[i]) for i in sig_indices
     ]
     snr_denoised_vals = [
-        compute_scale_aligned_snr_db(pred_all[i], clean_all[i]) for i in range(len(clean_all))
+        compute_scale_aligned_snr_db(pred_all[i], clean_all[i]) for i in sig_indices
     ]
     overlaps = [
         compute_waveform_overlap(pred_all[i], clean_all[i], sample_rate=sample_rate, f_lower=f_lower)
-        for i in range(len(clean_all))
+        for i in sig_indices
     ]
     noisy_overlaps = [
         compute_waveform_overlap(noisy_all[i], clean_all[i], sample_rate=sample_rate, f_lower=f_lower)
-        for i in range(len(clean_all))
+        for i in sig_indices
     ]
 
     mean_snr_noisy = float(np.mean(snr_noisy_vals))
@@ -317,25 +325,35 @@ def evaluate_checkpoint(
     mean_overlap = float(np.mean(overlaps))
     mean_noisy_overlap = float(np.mean(noisy_overlaps))
 
-    mae_mass1 = float(np.mean(np.abs(p_pred_all[:, 0] - p_true_all[:, 0])))
-    mae_mass2 = float(np.mean(np.abs(p_pred_all[:, 1] - p_true_all[:, 1])))
-    mae_spin1 = float(np.mean(np.abs(p_pred_all[:, 2] - p_true_all[:, 2])))
-    mae_spin2 = float(np.mean(np.abs(p_pred_all[:, 3] - p_true_all[:, 3])))
+    p_true_sig = p_true_all[sig_mask]
+    p_pred_sig = p_pred_all[sig_mask]
+    mae_mass1 = float(np.mean(np.abs(p_pred_sig[:, 0] - p_true_sig[:, 0])))
+    mae_mass2 = float(np.mean(np.abs(p_pred_sig[:, 1] - p_true_sig[:, 1])))
+    mae_spin1 = float(np.mean(np.abs(p_pred_sig[:, 2] - p_true_sig[:, 2])))
+    mae_spin2 = float(np.mean(np.abs(p_pred_sig[:, 3] - p_true_sig[:, 3])))
+
+    null_rms = (
+        float(np.mean(np.sqrt(np.mean(pred_all[null_mask] ** 2, axis=-1))))
+        if np.any(null_mask)
+        else 0.0
+    )
+    det_acc = float(np.mean((sig_prob_all >= 0.5) == sig_mask))
 
     res_rel = results_dir_override or cfg.get("evaluation", {}).get("results_dir", "results")
     res_dir = PROJECT_ROOT / res_rel if not Path(res_rel).is_absolute() else Path(res_rel)
     res_dir.mkdir(parents=True, exist_ok=True)
 
-    # Select representative median-overlap test event for visual waveform overlay
-    best_demo_idx = int(np.argsort(overlaps)[len(overlaps) // 2])
+    # Select representative median-overlap signal test event for visual waveform overlay
+    rel_med = int(np.argsort(overlaps)[len(overlaps) // 2])
+    best_demo_idx = int(sig_indices[rel_med])
     overlay_path = res_dir / "waveform_overlay.png"
     plot_waveform_overlay(
         noisy=noisy_all[best_demo_idx],
         clean=clean_all[best_demo_idx],
         pred=pred_all[best_demo_idx],
-        overlap_val=overlaps[best_demo_idx],
-        snr_noisy=snr_noisy_vals[best_demo_idx],
-        snr_denoised=snr_denoised_vals[best_demo_idx],
+        overlap_val=overlaps[rel_med],
+        snr_noisy=snr_noisy_vals[rel_med],
+        snr_denoised=snr_denoised_vals[rel_med],
         sample_rate=sample_rate,
         out_path=overlay_path,
     )
@@ -354,8 +372,8 @@ def evaluate_checkpoint(
 
     scatter_path = res_dir / "mass_scatter.png"
     plot_mass_scatter(
-        params_true=p_true_all,
-        params_pred=p_pred_all,
+        params_true=p_true_sig,
+        params_pred=p_pred_sig,
         mae_m1=mae_mass1,
         mae_m2=mae_mass2,
         out_path=scatter_path,
@@ -363,8 +381,12 @@ def evaluate_checkpoint(
 
     metrics = {
         "num_test_samples": int(len(clean_all)),
+        "num_signal_samples": int(np.sum(sig_mask)),
+        "num_null_samples": int(np.sum(null_mask)),
         "mse": mse,
         "mae": mae,
+        "null_noise_rms": null_rms,
+        "signal_detection_accuracy": det_acc,
         "snr_noisy_db": mean_snr_noisy,
         "snr_denoised_db": mean_snr_denoised,
         "snr_improvement_db": snr_improvement,

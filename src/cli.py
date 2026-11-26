@@ -78,7 +78,10 @@ def _cmd_denoise(args: argparse.Namespace) -> None:
     payload = {
         "source": label,
         "latency_ms": round(latency_ms, 2),
-        **{k: round(v, 4) for k, v in params.items()},
+        **{
+            k: ([round(x, 3) for x in v] if isinstance(v, list) else round(float(v), 4))
+            for k, v in params.items()
+        },
     }
     if clean_ref is not None:
         ov = float(
