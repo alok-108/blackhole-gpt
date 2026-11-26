@@ -1,0 +1,67 @@
+# BlackHoleGPT Default Package Configuration (v0.1.0)
+seed: 42
+
+data:
+  output_path: "data/bbh_v1.h5"
+  gwosc_output_path: "data/gw150914_real.h5"
+  num_samples: 1000
+  fast_num_samples: 100
+  sample_rate: 2048
+  duration: 2.0
+  seq_len: 4096
+  f_lower: 30.0
+  f_upper: 200.0
+  approximant: "SEOBNRv4_opt"
+  psd_name: "aLIGOZeroDetHighPower"
+  mass_range: [10.0, 50.0]
+  spin_range: [-0.5, 0.5]
+  distance_range: [400.0, 1000.0]
+  split_ratios: [0.8, 0.1, 0.1]
+  augmentation:
+    enabled: true
+    max_time_shift: 48
+    scale_range: [0.8, 1.2]
+    extra_noise_std: 0.03
+
+model:
+  in_channels: 1
+  conv_channels: [32, 64, 128]
+  kernel_size: 7
+  spectral_modes: 420
+  d_model: 128
+  nhead: 8
+  num_transformer_layers: 4
+  dim_feedforward: 512
+  dropout: 0.1
+  param_hidden_dim: 64
+  num_params: 4
+  seq_len: 4096
+
+loss:
+  data_weight: 1.0
+  physics_weight: 0.1
+  param_weight: 0.5
+  inspiral_fraction: 0.75
+  derivative_method: "torch_gradient"
+
+training:
+  batch_size: 32
+  epochs: 30
+  lr: 0.001
+  min_lr: 0.00001
+  weight_decay: 0.0001
+  grad_clip_norm: 1.0
+  early_stopping_patience: 5
+  mixed_precision: true
+  num_workers: 0
+  checkpoint_dir: "checkpoints"
+  best_checkpoint: "checkpoints/best.pt"
+  history_path: "results/train_history.json"
+  fast:
+    max_samples: 200
+    epochs: 2
+    batch_size: 8
+
+evaluation:
+  results_dir: "results"
+  target_overlap: 0.90

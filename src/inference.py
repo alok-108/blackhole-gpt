@@ -12,7 +12,7 @@ import argparse
 import sys
 import time
 from pathlib import Path
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 import h5py
 import matplotlib
@@ -26,16 +26,60 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.data_gen import (  # noqa: E402
-    PYCBC_AVAILABLE,
-    add_realistic_ligo_noise,
-    generate_fallback_chirp_waveform,
-    generate_pycbc_waveform,
-    load_config,
-    set_seed,
-)
-from src.dataset import normalize_per_sample_max  # noqa: E402
-from src.model import build_model_from_config  # noqa: E402
+try:
+    from .data_gen import (
+        PYCBC_AVAILABLE,
+        add_realistic_ligo_noise,
+        generate_fallback_chirp_waveform,
+        generate_pycbc_waveform,
+        load_config,
+        set_seed,
+    )
+    from .dataset import normalize_per_sample_max
+    from .model import BlackHoleGPT, build_model_from_config
+except ImportError:
+    from src.data_gen import (  # noqa: E402
+        PYCBC_AVAILABLE,
+        add_realistic_ligo_noise,
+        generate_fallback_chirp_waveform,
+        generate_pycbc_waveform,
+        load_config,
+        set_seed,
+    )
+    from src.dataset import normalize_per_sample_max  # noqa: E402
+    from src.model import BlackHoleGPT, build_model_from_config  # noqa: E402
+
+
+def load_pretrained_model(
+    checkpoint_path: Optional[str] = "checkpoints/best.pt",
+    config_path: str = "config.yaml",
+    device: Optional[torch.device] = None,
+) -> BlackHoleGPT:
+    """Load `BlackHoleGPT` from a local checkpoint or auto-fetch default remote weights."""
+    if device is None:
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    if checkpoint_path is not None:
+        ckpt_file = Path(checkpoint_path)
+        if not ckpt_file.is_absolute() and not ckpt_file.exists():
+            candidate = PROJECT_ROOT / checkpoint_path
+            if candidate.exists():
+                ckpt_file = candidate
+        if ckpt_file.exists():
+            ckpt = torch.load(ckpt_file, map_location=device, weights_only=False)
+            cfg = ckpt.get("config", load_config(config_path))
+            model = build_model_from_config(cfg).to(device)
+            model.load_state_dict(ckpt["model_state_dict"])
+            model.eval()
+            return model
+
+    # Fall back to remote pretrained download if available on BlackHoleGPT
+    if hasattr(BlackHoleGPT, "from_pretrained"):
+        return BlackHoleGPT.from_pretrained(device=str(device))
+
+    raise FileNotFoundError(
+        f"Checkpoint '{checkpoint_path}' not found. Train a model first or use BlackHoleGPT.from_pretrained()."
+    )
 
 
 @torch.no_grad()
@@ -43,30 +87,24 @@ def predict_strain(
     noisy_strain: np.ndarray,
     checkpoint_path: str = "checkpoints/best.pt",
     config_path: str = "config.yaml",
+    model: Optional[BlackHoleGPT] = None,
 ) -> Tuple[np.ndarray, Dict[str, float], float]:
     """Denoise a single 1D 4096-sample strain array and estimate BBH source parameters.
 
     Returns:
         Tuple of `(denoised_waveform, predicted_params_dict, latency_ms)`.
     """
-    ckpt_file = Path(checkpoint_path)
-    if not ckpt_file.is_absolute() and not ckpt_file.exists():
-        candidate = PROJECT_ROOT / checkpoint_path
-        if candidate.exists():
-            ckpt_file = candidate
-
-    if not ckpt_file.exists():
-        raise FileNotFoundError(
-            f"Checkpoint '{checkpoint_path}' not found. Train a model first with `python src/train.py`."
+    device = (
+        next(model.parameters()).device
+        if model is not None
+        else torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    )
+    if model is None:
+        model = load_pretrained_model(
+            checkpoint_path=checkpoint_path, config_path=config_path, device=device
         )
-
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    ckpt = torch.load(ckpt_file, map_location=device, weights_only=False)
-    cfg = ckpt.get("config", load_config(config_path))
-
-    model = build_model_from_config(cfg).to(device)
-    model.load_state_dict(ckpt["model_state_dict"])
-    model.eval()
+    else:
+        model.eval()
 
     norm_strain = normalize_per_sample_max(np.asarray(noisy_strain, dtype=np.float32))
     tensor_in = torch.from_numpy(norm_strain).view(1, 1, -1).to(device)

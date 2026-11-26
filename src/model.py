@@ -20,10 +20,18 @@ Architecture (< 5M parameters, ~1.89M params in v1):
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, Tuple
+from pathlib import Path
+from typing import Any, Dict, Optional, Tuple
 
+import numpy as np
 import torch
 import torch.nn as nn
+
+DEFAULT_WEIGHTS_URL = (
+    "https://github.com/alok-108/blackhole-gpt/releases/download/v0.1.0/blackhole_gpt_v0.1.0.pt"
+)
+DEFAULT_HF_REPO = "alok-108/blackhole-gpt-v1"
+DEFAULT_WEIGHTS_FILENAME = "blackhole_gpt_v0.1.0.pt"
 
 
 class ChannelLayerNorm1d(nn.Module):
@@ -332,6 +340,125 @@ class BlackHoleGPT(nn.Module):
         clean_pred = self.dec3(d2)              # [B, 1, 4096]
 
         return clean_pred, params_pred
+
+    @torch.no_grad()
+    def predict(
+        self, noisy_strain: np.ndarray | torch.Tensor
+    ) -> Tuple[np.ndarray, Dict[str, float]]:
+        """Denoise a 1D (`[4096]`) strain array and estimate BBH parameters.
+
+        Automatically normalizes input to `[-1, 1]` by peak amplitude prior to inference.
+
+        Returns:
+            `(denoised_strain_1d, params_dict)`
+        """
+        self.eval()
+        device = next(self.parameters()).device
+        if isinstance(noisy_strain, torch.Tensor):
+            arr = noisy_strain.detach().cpu().numpy().astype(np.float32).squeeze()
+        else:
+            arr = np.asarray(noisy_strain, dtype=np.float32).squeeze()
+        if arr.ndim != 1:
+            raise ValueError(f"Expected 1D strain array of length {self.seq_len}, got shape {arr.shape}")
+
+        peak = float(np.max(np.abs(arr))) + 1e-30
+        norm_in = (arr / peak).astype(np.float32)
+        x = torch.from_numpy(norm_in).view(1, 1, -1).to(device)
+        clean_pred, params_pred = self.forward(x)
+
+        denoised = clean_pred.squeeze().cpu().numpy()
+        p = params_pred.squeeze().cpu().numpy()
+        m1, m2 = float(p[0]), float(p[1])
+        mc = float(((m1 * m2) ** 0.6) / ((m1 + m2) ** 0.2))
+        return denoised, {
+            "mass1_msun": m1,
+            "mass2_msun": m2,
+            "chirp_mass_msun": mc,
+            "spin1": float(p[2]),
+            "spin2": float(p[3]),
+        }
+
+    @classmethod
+    def from_pretrained(
+        cls,
+        source: str = "default",
+        device: Optional[str] = None,
+        cache_dir: Optional[str] = None,
+    ) -> "BlackHoleGPT":
+        """Load pretrained `BlackHoleGPT` weights from local file, Hugging Face Hub, or GitHub Releases.
+
+        Args:
+            source: `"default"` (checks local `checkpoints/best.pt` then GitHub Release v0.1.0),
+                    a local `.pt` checkpoint path, an HTTPS URL, or a Hugging Face repo ID
+                    such as `"alok-108/blackhole-gpt-v1"`.
+            device: Target torch device (`"cpu"` or `"cuda"`). Defaults to CUDA if available.
+            cache_dir: Optional directory for caching downloaded checkpoints.
+        """
+        dev = torch.device(
+            device if device is not None else ("cuda" if torch.cuda.is_available() else "cpu")
+        )
+        ckpt_obj: Optional[Dict[str, Any]] = None
+
+        # 1. Explicit local file path
+        src_path = Path(source)
+        if source != "default" and src_path.exists():
+            ckpt_obj = torch.load(src_path, map_location=dev, weights_only=False)
+
+        # 2. Default: prefer local repo `checkpoints/best.pt` if available, else remote release
+        if ckpt_obj is None and source == "default":
+            local_repo_ckpt = Path(__file__).resolve().parent.parent / "checkpoints" / "best.pt"
+            if local_repo_ckpt.exists():
+                ckpt_obj = torch.load(local_repo_ckpt, map_location=dev, weights_only=False)
+            else:
+                ckpt_obj = torch.hub.load_state_dict_from_url(
+                    DEFAULT_WEIGHTS_URL,
+                    model_dir=cache_dir,
+                    map_location=dev,
+                    progress=True,
+                    file_name=DEFAULT_WEIGHTS_FILENAME,
+                    weights_only=False,
+                )
+
+        # 3. Direct HTTPS URL
+        if ckpt_obj is None and source.startswith(("http://", "https://")):
+            ckpt_obj = torch.hub.load_state_dict_from_url(
+                source,
+                model_dir=cache_dir,
+                map_location=dev,
+                progress=True,
+                weights_only=False,
+            )
+
+        # 4. Hugging Face Hub repo ID (e.g., "alok-108/blackhole-gpt-v1") with GitHub Release fallback
+        if ckpt_obj is None and "/" in source:
+            try:
+                from huggingface_hub import hf_hub_download  # type: ignore
+
+                dl_path = hf_hub_download(
+                    repo_id=source,
+                    filename=DEFAULT_WEIGHTS_FILENAME,
+                    cache_dir=cache_dir,
+                )
+                ckpt_obj = torch.load(dl_path, map_location=dev, weights_only=False)
+            except Exception:
+                ckpt_obj = torch.hub.load_state_dict_from_url(
+                    DEFAULT_WEIGHTS_URL,
+                    model_dir=cache_dir,
+                    map_location=dev,
+                    progress=True,
+                    file_name=DEFAULT_WEIGHTS_FILENAME,
+                    weights_only=False,
+                )
+
+        if ckpt_obj is None:
+            raise FileNotFoundError(f"Could not resolve pretrained checkpoint from '{source}'.")
+
+        cfg = ckpt_obj.get("config", {})
+        model = build_model_from_config(cfg).to(dev)
+        state_dict = ckpt_obj.get("model_state_dict", ckpt_obj)
+        model.load_state_dict(state_dict)
+        model.eval()
+        return model
 
 
 def count_parameters(model: nn.Module) -> int:

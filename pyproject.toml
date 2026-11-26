@@ -1,0 +1,86 @@
+[build-system]
+requires = ["setuptools>=77.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blackhole-gpt"
+version = "0.1.0"
+description = "Physics-Informed 1D Fourier Neural Operator + Transformer for Binary Black Hole Gravitational-Wave Denoising and Parameter Estimation"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+  { name = "Alok Pandey", email = "alok_ps2603mth16@iitp.ac.in" }
+]
+keywords = [
+  "gravitational-waves",
+  "ligo",
+  "black-holes",
+  "fourier-neural-operator",
+  "physics-informed-machine-learning",
+  "pinn",
+  "pytorch",
+  "astrophysics"
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Astronomy",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Scientific/Engineering :: Physics"
+]
+dependencies = [
+  "torch>=2.1.0",
+  "numpy>=1.24.0",
+  "scipy>=1.10.0",
+  "h5py>=3.8.0",
+  "PyYAML>=6.0"
+]
+
+[project.optional-dependencies]
+viz = [
+  "matplotlib>=3.7.0",
+  "scikit-learn>=1.3.0"
+]
+ligo = [
+  "gwosc>=0.7.1",
+  "pycbc>=2.4.0; sys_platform == 'linux' or sys_platform == 'darwin'"
+]
+app = [
+  "gradio>=4.0.0",
+  "matplotlib>=3.7.0",
+  "huggingface_hub>=0.20.0"
+]
+dev = [
+  "pytest>=7.4.0",
+  "build>=1.0.0",
+  "twine>=5.0.0",
+  "matplotlib>=3.7.0",
+  "scikit-learn>=1.3.0"
+]
+
+[project.scripts]
+bhgpt = "blackhole_gpt.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/alok-108/blackhole-gpt"
+Repository = "https://github.com/alok-108/blackhole-gpt"
+Issues = "https://github.com/alok-108/blackhole-gpt/issues"
+
+[tool.setuptools]
+package-dir = { "blackhole_gpt" = "src" }
+packages = ["blackhole_gpt"]
+
+[tool.setuptools.package-data]
+blackhole_gpt = ["*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

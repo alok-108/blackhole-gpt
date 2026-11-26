@@ -73,12 +73,15 @@ def set_seed(seed: int = 42) -> None:
 
 
 def load_config(config_path: str = "config.yaml") -> Dict[str, Any]:
-    """Load YAML configuration file, resolving relative to repo root if needed."""
+    """Load YAML configuration file, falling back to bundled package defaults."""
     path = Path(config_path)
     if not path.exists():
         repo_candidate = Path(__file__).resolve().parent.parent / config_path
+        pkg_default = Path(__file__).resolve().parent / "default_config.yaml"
         if repo_candidate.exists():
             path = repo_candidate
+        elif pkg_default.exists():
+            path = pkg_default
     if path.exists():
         with open(path, "r", encoding="utf-8") as f:
             return yaml.safe_load(f)
@@ -372,39 +375,47 @@ def download_gw150914(
     seq_len = int(round(target_sample_rate * duration))
     h5_urls = []
 
-    # 1. Attempt locating 32-second (~1 MB) strain URL via `gwosc` library
+    # 1. Fast direct GWOSC Event API query (~0.3s; avoids scanning multi-MB GWTC-4.0 catalogs)
+    api_url = "https://gwosc.org/eventapi/json/GWTC-1-confident/GW150914/v3/"
     try:
-        from gwosc.locate import get_event_urls  # type: ignore
-
-        try:
-            urls = get_event_urls("GW150914", detector=detector, duration=32, format="hdf5")
-        except TypeError:
-            urls = get_event_urls("GW150914", detector=detector, format="hdf5")
-        short_urls = [u for u in urls if "-32." in u]
-        if short_urls:
-            h5_urls.extend(sorted(short_urls, key=lambda u: ("4K" not in u, len(u))))
+        req = urllib.request.Request(api_url, headers={"User-Agent": "BlackHoleGPT/0.1"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        events = payload.get("events", {})
+        event_data = next(iter(events.values()), {})
+        candidates = [
+            strain_entry["url"]
+            for strain_entry in event_data.get("strain", [])
+            if strain_entry.get("detector") == detector
+            and strain_entry.get("format") == "hdf5"
+            and strain_entry.get("duration", 4096) <= 64
+        ]
+        if candidates:
+            h5_urls.extend(sorted(candidates, key=lambda u: ("4K" not in u, len(u))))
     except Exception as exc:
-        logger.info("gwosc library lookup unavailable (%s); trying direct GWOSC API URL.", exc)
+        logger.debug("Direct GWOSC API lookup skipped (%s); trying gwosc library.", exc)
 
-    # 2. Direct GWOSC Event API query (derived from https://gwosc.org/eventapi/html/)
+    # 2. Fallback to `gwosc` library (`gwosc.locate.get_event_urls`) if installed
     if not h5_urls:
-        api_url = "https://gwosc.org/eventapi/json/GWTC-1-confident/GW150914/v3/"
         try:
-            req = urllib.request.Request(api_url, headers={"User-Agent": "BlackHoleGPT/0.1"})
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-            events = payload.get("events", {})
-            event_data = next(iter(events.values()), {})
-            for strain_entry in event_data.get("strain", []):
-                if (
-                    strain_entry.get("detector") == detector
-                    and strain_entry.get("format") == "hdf5"
-                    and strain_entry.get("duration", 4096) <= 64
-                ):
-                    h5_urls.append(strain_entry["url"])
+            from gwosc.locate import get_event_urls  # type: ignore
+
+            try:
+                urls = get_event_urls(
+                    "GW150914",
+                    detector=detector,
+                    duration=32,
+                    format="hdf5",
+                    catalog="GWTC-1-confident",
+                )
+            except TypeError:
+                urls = get_event_urls("GW150914", detector=detector, format="hdf5")
+            short_urls = [u for u in urls if "-32." in u]
+            if short_urls:
+                h5_urls.extend(sorted(short_urls, key=lambda u: ("4K" not in u, len(u))))
         except Exception as exc:
             logger.warning(
-                "Could not reach GWOSC Event API (%s). Falling back to synthetic dataset only.",
+                "Could not reach GWOSC (%s). Falling back to synthetic dataset only.",
                 exc,
             )
             return False

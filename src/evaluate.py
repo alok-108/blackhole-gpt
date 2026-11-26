@@ -33,9 +33,14 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.data_gen import PYCBC_AVAILABLE, load_config, set_seed  # noqa: E402
-from src.dataset import create_dataloaders  # noqa: E402
-from src.model import build_model_from_config  # noqa: E402
+try:
+    from .data_gen import PYCBC_AVAILABLE, load_config, set_seed
+    from .dataset import create_dataloaders
+    from .model import build_model_from_config
+except ImportError:
+    from src.data_gen import PYCBC_AVAILABLE, load_config, set_seed  # noqa: E402
+    from src.dataset import create_dataloaders  # noqa: E402
+    from src.model import build_model_from_config  # noqa: E402
 
 if PYCBC_AVAILABLE:
     from pycbc.filter import match as pycbc_match

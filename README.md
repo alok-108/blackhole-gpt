@@ -2,6 +2,8 @@
 
 <p align="left">
   <a href="https://colab.research.google.com/github/alok-108/blackhole-gpt/blob/main/notebooks/02_train_colab.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab" /></a>
+  <a href="https://github.com/alok-108/blackhole-gpt/actions/workflows/ci.yml"><img src="https://github.com/alok-108/blackhole-gpt/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/alok-108/blackhole-gpt/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/Release-v0.1.0-7c3aed" alt="Release v0.1.0" /></a>
   <img src="https://img.shields.io/badge/PyTorch-2.1%2B-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch" />
   <img src="https://img.shields.io/badge/Params-2.17M_(%3C5M)-0369a1" alt="Parameters" />
   <img src="https://img.shields.io/badge/Overlap-0.9988_(%2B23.49_dB_SNR)-059669" alt="Overlap" />
@@ -78,9 +80,40 @@ blackhole-gpt/
 
 ---
 
-## 5. How to Run
+## 5. Quickstart (Python Package, CLI & Interactive Web App)
 
-### Option A: Laptop CPU (Fast Verification Mode — ~1 Minute)
+### Option A: `pip` Package + Automatic Remote Weights (`v0.1.0`)
+
+```bash
+# Install directly from GitHub Release wheel or PyPI
+pip install git+https://github.com/alok-108/blackhole-gpt.git
+# Optional extras: [viz], [ligo], [app], [dev]
+```
+
+```python
+from blackhole_gpt import BlackHoleGPT, generate_fallback_chirp_waveform
+
+# Automatically downloads & caches the 8.7 MB v0.1.0 checkpoint from GitHub Releases / HF Hub
+model = BlackHoleGPT.from_pretrained()
+
+strain = generate_fallback_chirp_waveform(mass1=35.6, mass2=30.6, spin1=0.0, spin2=0.0, distance=410.0)
+denoised, params = model.predict(strain)
+print(params)  # {'mass1_msun': ..., 'mass2_msun': ..., 'chirp_mass_msun': ..., 'spin1': ..., 'spin2': ...}
+```
+
+**Terminal CLI (`bhgpt`) & Interactive Gradio App (`app.py`):**
+
+```bash
+bhgpt info
+bhgpt denoise --event GW150914 --detector H1 --out gw150914_h1.png
+bhgpt benchmark-real --out results
+
+# Launch interactive 3-tab browser UI (Real GWOSC H1+L1 Explorer + BBH Simulator + File Upload)
+pip install -e ".[app]"
+python app.py
+```
+
+### Option B: Laptop CPU Training Verification (~1 Minute)
 
 ```bash
 # 1. Create and activate virtual environment
@@ -106,7 +139,7 @@ python src/evaluate.py
 python src/inference.py
 ```
 
-### Option B: Google Colab Free Tier (T4 GPU — Full Training)
+### Option C: Google Colab Free Tier (T4 GPU — Full Training)
 
 1. Open `notebooks/02_train_colab.ipynb` in Google Colab.
 2. Set `Runtime -> Change runtime type -> T4 GPU`.
@@ -139,6 +172,26 @@ Diagnostic plots saved automatically by `python src/evaluate.py` (30-epoch, 1,00
 
 ### Component Mass Estimation ($m_1, m_2$) — Point-Estimate Degeneracy Baseline
 ![Component Mass Scatter](results/mass_scatter.png)
+
+---
+
+### 6.2 Real-World LIGO GWTC-1 Multi-Event & `H1–L1` Coincidence Validation (`python src/eval_real_gwtc.py`)
+
+Beyond synthetic post-Newtonian benchmarks, `BlackHoleGPT` (`v0.1.0`, zero-shot without retraining on real strain) is evaluated across **5 confirmed LIGO-Virgo GWTC-1 Binary Black Hole detections** (`10` public 32-second HDF5 recordings across Hanford `H1` and Livingston `L1`, whitened via 4-second off-source Welch PSD estimates and bandpassed to `[35, 250] Hz`), **40 injections into real non-Gaussian off-source LIGO noise**, and an **off-source background null audit**:
+
+| Real GWOSC Event | Regime (`[10, 50] M_sun` Prior) | Published $\mathcal{M}_c$ ($M_\odot$) | Predicted Network $\mathcal{M}_c$ ($M_\odot$) | Inferred `H1–L1` Light-Travel Lag |
+| :--- | :---: | :---: | :---: | :---: |
+| **`GW150914`** | In-Prior (`35.6 + 30.6`) | `28.6` | **`25.5`** (`err = 3.1`) | **`+7.3 ms`** *(LVK: `+6.9 ms`, inv. `-1`)* |
+| **`GW170814`** | In-Prior (`30.6 + 25.2`) | `24.1` | **`26.4`** (`err = 2.3`) | **`+8.3 ms`** *(LVK: `~+8.0 ms`, inv. `-1`)* |
+| **`GW170104`** | In-Prior (`30.8 + 20.0`) | `21.4` | **`22.4`** (`err = 1.0`) | **`-2.4 ms`** *(LVK: `~-3.0 ms`, inv. `-1`)* |
+| **`GW151226`** | OOD Low-Mass (`13.7 + 7.7`) | `8.9` | `31.4` *(prior floor clamp)* | `+0.5 ms` |
+| **`GW170608`** | OOD Low-Mass (`11.0 + 7.6`) | `7.9` | `27.4` *(prior floor clamp)* | `-11.2 ms` |
+
+- **In-Prior Real LIGO Chirp Mass Accuracy:** `2.16 M_sun` network MAE across `GW150914`, `GW170814`, and `GW170104`, recovering physical causal `H1–L1` light-travel delays (`|Δt| ≤ 10 ms`) and relative Livingston polarity inversion (`-1`).
+- **Injections in Real Non-Gaussian Off-Source LIGO Noise (`N = 40`):** Mean waveform overlap improves from **`0.8051 → 0.9113`** (`0.9645` in the high-SNR `22–32` regime; `+3.94 dB` scale-aligned SNR gain).
+- **Documented Real-Data Failure Modes Driving `v0.2`:** (1) Binaries below the `10 M_sun` training prior (`GW151226`, `GW170608`) regress toward the training prior mean; (2) training `v0.1` exclusively on fixed coalescence phase ($\phi_0 = 0$) signal-present windows produces non-zero baseline output (`~0.23` normalized RMS) on pure off-source noise and mild `H1–L1` phase pulling (`0.68 → 0.53` on `GW150914`), directly motivating `v0.2` training with $\phi_0 \sim \mathcal{U}(0, 2\pi)$ phase randomization and `20%` real off-source background null windows.
+
+![Real LIGO GWTC-1 Multi-Event Benchmark](results/real_ligo_benchmark.png)
 
 ---
 

@@ -27,10 +27,16 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.data_gen import generate_dataset, load_config, set_seed  # noqa: E402
-from src.dataset import create_dataloaders  # noqa: E402
-from src.model import build_model_from_config, print_model_summary  # noqa: E402
-from src.physics_loss import build_loss_from_config  # noqa: E402
+try:
+    from .data_gen import generate_dataset, load_config, set_seed
+    from .dataset import create_dataloaders
+    from .model import build_model_from_config, print_model_summary
+    from .physics_loss import build_loss_from_config
+except ImportError:
+    from src.data_gen import generate_dataset, load_config, set_seed  # noqa: E402
+    from src.dataset import create_dataloaders  # noqa: E402
+    from src.model import build_model_from_config, print_model_summary  # noqa: E402
+    from src.physics_loss import build_loss_from_config  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,

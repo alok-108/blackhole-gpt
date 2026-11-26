@@ -3,18 +3,25 @@ __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
 
-# Virtual environments
+# Virtual environments & secrets
 .venv/
 venv/
 env/
+.env
 
 # Generated datasets & checkpoints (keep .gitkeep, scripts, and committed benchmark figures in /results)
 data/*.h5
 data/*.hdf5
+data/gwosc_cache/
 checkpoints/*.pt
 results/train_history.json
+dist/
+build/
+*.egg-info/
+.pytest_cache/
 
 # Private outreach notes & CVs
 OUTREACH_*.md
+CALL_PREP_*.md
 *.pdf
 *.html
