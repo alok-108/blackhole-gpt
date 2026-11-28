@@ -25,3 +25,4 @@ OUTREACH_*.md
 CALL_PREP_*.md
 *.pdf
 *.html
+!docs/*.html

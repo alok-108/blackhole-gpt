@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BlackHoleGPT v0.2.0 — Documentation</title>
+  <meta name="description" content="Official documentation for BlackHoleGPT: Physics-Informed 1D Fourier Neural Operator, Transformer, and Conditional RealNVP Normalizing Flow for LIGO Gravitational-Wave Denoising and Parameter Estimation." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <button id="menuToggle" class="icon-btn menu-btn" aria-label="Menu">Menu</button>
+      <a class="brand" href="#overview">
+        <span>BlackHoleGPT</span>
+        <span class="brand-badge">v0.2.0</span>
+      </a>
+    </div>
+    <div class="topbar-right">
+      <div class="search-box">
+        <input id="docSearch" type="search" placeholder="Filter sections..." aria-label="Filter documentation sections" />
+      </div>
+      <a class="top-link" href="https://github.com/alok-108/blackhole-gpt" target="_blank" rel="noopener">GitHub</a>
+      <a class="top-link" href="https://github.com/alok-108/blackhole-gpt/releases/tag/v0.2.0" target="_blank" rel="noopener">Release v0.2.0</a>
+      <button id="themeToggle" class="icon-btn" type="button">Dark</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside id="sidebar" class="sidebar">
+      <div class="nav-group-title">Getting Started</div>
+      <a class="nav-link active" href="#overview">Overview</a>
+      <a class="nav-link" href="#quickstart">Quickstart &amp; Installation</a>
+      <a class="nav-link" href="#cli-gradio">CLI &amp; Gradio Web App</a>
+
+      <div class="nav-group-title">Science &amp; Architecture</div>
+      <a class="nav-link" href="#architecture">Hybrid FNO-Transformer-Flow</a>
+      <a class="nav-link" href="#physics">GR Peters–Mathews &amp; PINN Loss</a>
+      <a class="nav-link" href="#gr-calculator">Interactive GR Chirp Calculator</a>
+
+      <div class="nav-group-title">Benchmarks</div>
+      <a class="nav-link" href="#real-ligo">Real LIGO GWTC-1 Validation</a>
+      <a class="nav-link" href="#synthetic">Synthetic &amp; v0.1 vs v0.2 Metrics</a>
+
+      <div class="nav-group-title">Reference</div>
+      <a class="nav-link" href="#api">Python API Reference</a>
+      <a class="nav-link" href="#deployment">Deployment &amp; Testing</a>
+      <a class="nav-link" href="#citation">Citation &amp; Author</a>
+    </aside>
+
+    <main class="content">
+      <!-- HERO -->
+      <section id="overview">
+        <div class="hero">
+          <h1>BlackHoleGPT</h1>
+          <p>
+            A lightweight (<strong>2.23M parameters</strong>), open-source <strong>Physics-Informed 1D Fourier Neural Operator + Transformer + Conditional RealNVP Normalizing Flow</strong> for Binary Black Hole (BBH) gravitational-wave denoising, inter-detector <code>H1–L1</code> reconstruction, and millisecond Bayesian parameter estimation on CPU or Colab Free Tier.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#quickstart">Get Started</a>
+            <a class="btn btn-ghost" href="https://github.com/alok-108/blackhole-gpt" target="_blank" rel="noopener">View on GitHub</a>
+            <a class="btn btn-ghost" href="https://colab.research.google.com/github/alok-108/blackhole-gpt/blob/main/notebooks/02_train_colab.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+            <a class="btn btn-ghost" href="https://github.com/alok-108/blackhole-gpt/releases/tag/v0.2.0" target="_blank" rel="noopener">Download v0.2.0 Weights</a>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Model Budget</div>
+            <div class="kpi-val">2.23M</div>
+            <div class="kpi-sub">8.55 MB checkpoint · &lt;5M cap</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Real GW150914 H1–L1</div>
+            <div class="kpi-val">0.755</div>
+            <div class="kpi-sub">Up from 0.680 raw (+7.3 ms lag)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Real GW170814 H1–L1</div>
+            <div class="kpi-val">0.759</div>
+            <div class="kpi-sub">5.2× full-window coherence boost</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Off-Source Null RMS</div>
+            <div class="kpi-val">0.043</div>
+            <div class="kpi-sub">5.5× lower noise hallucination</div>
+          </div>
+        </div>
+
+        <div class="callout teal">
+          <strong>Zero-Shot Real LIGO Generalization:</strong> <code>BlackHoleGPT v0.2.0</code> is never trained on on-source real LIGO detections. All GWTC-1 results (<code>GW150914</code>, <code>GW170814</code>, <code>GW170608</code>, <code>GW170104</code>, <code>GW151226</code>) are strictly zero-shot evaluations on public 32-second GWOSC HDF5 strain.
+        </div>
+      </section>
+
+      <!-- QUICKSTART -->
+      <section id="quickstart">
+        <h2>Quickstart &amp; Installation</h2>
+        <p>
+          Install directly from GitHub (or PyPI once published). Core dependencies require only <code>torch</code>, <code>numpy</code>, <code>scipy</code>, <code>h5py</code>, and <code>PyYAML</code>—running cleanly on Windows, macOS, Linux, and Google Colab without requiring <code>lalsuite</code> C-builds.
+        </p>
+
+        <div class="tab-group">
+          <div class="tabs">
+            <button class="tab-btn active" data-tab="tab-pip">Python Package</button>
+            <button class="tab-btn" data-tab="tab-cli">Terminal CLI (bhgpt)</button>
+            <button class="tab-btn" data-tab="tab-gradio">Gradio Web App</button>
+            <button class="tab-btn" data-tab="tab-train">Train Locally / Colab</button>
+          </div>
+
+          <div id="tab-pip" class="tab-panel active">
+            <div class="code-wrap">
+              <div class="code-header"><span>bash</span><button class="copy-btn">Copy</button></div>
+              <pre>pip install git+https://github.com/alok-108/blackhole-gpt.git
+# Optional extras: [viz], [ligo], [app], [dev]</pre>
+            </div>
+            <div class="code-wrap">
+              <div class="code-header"><span>python</span><button class="copy-btn">Copy</button></div>
+              <pre>from blackhole_gpt import BlackHoleGPT, generate_fallback_chirp_waveform
+
+# Auto-downloads &amp; caches the 8.55 MB v0.2.0 weights from GitHub Releases / HF Hub
+model = BlackHoleGPT.from_pretrained()
+
+strain = generate_fallback_chirp_waveform(
+    mass1=35.6, mass2=30.6, spin1=0.0, spin2=0.0, distance=410.0, phi0=1.1
+)
+denoised, params = model.predict(strain, num_posterior_samples=400)
+
+print(f"Chirp Mass M_c : {params['chirp_mass_msun']:.2f} M_sun")
+print(f"90% Flow CI    : {params['chirp_mass_ci90']}")
+print(f"Signal Prob    : {params['signal_prob']:.3f}")
+
+# Draw 1,000 posterior samples [mass1, mass2, spin1, spin2] in &lt;2 ms on CPU
+posterior_draws = model.sample_posterior(strain, num_samples=1000)</pre>
+            </div>
+          </div>
+
+          <div id="tab-cli" class="tab-panel">
+            <div class="code-wrap">
+              <div class="code-header"><span>bash</span><button class="copy-btn">Copy</button></div>
+              <pre># Inspect architecture parameter budget and PyTorch device
+bhgpt info
+
+# Fetch real public GW150914 Hanford strain from GWOSC and denoise
+bhgpt denoise --event GW150914 --detector H1 --out gw150914_h1.png
+
+# Run on a custom synthetic BBH merger
+bhgpt denoise --synthetic --mass1 35.6 --mass2 30.6 --out synth.png
+
+# Execute the complete 5-event real GWTC-1 + H1-L1 coincidence benchmark
+bhgpt benchmark-real --out results</pre>
+            </div>
+          </div>
+
+          <div id="tab-gradio" class="tab-panel">
+            <div class="code-wrap">
+              <div class="code-header"><span>bash</span><button class="copy-btn">Copy</button></div>
+              <pre>git clone https://github.com/alok-108/blackhole-gpt.git
+cd blackhole-gpt
+pip install -e ".[app]"
+python app.py</pre>
+            </div>
+            <p>
+              Launches a 3-tab browser interface featuring a <strong>Live GWOSC H1+L1 Explorer</strong> (with time-frequency spectrogram &amp; off-source null toggle), an <strong>Interactive BBH Simulator</strong> with live <code>(m1, m2)</code> RealNVP posterior scatter, and <strong>Custom Strain Upload</strong> (<code>.npy</code>, <code>.csv</code>, <code>.h5</code>).
+            </p>
+          </div>
+
+          <div id="tab-train" class="tab-panel">
+            <div class="code-wrap">
+              <div class="code-header"><span>bash</span><button class="copy-btn">Copy</button></div>
+              <pre># Generate v0.2 GR Peters-Mathews dataset (5-55 M_sun, random phase, 20% null windows)
+python src/data_gen.py --num_samples 1000 --output data/bbh_v2.h5
+
+# Train full 30-epoch model (uses torch.amp FP16 automatically on CUDA / Colab T4)
+python src/train.py --mode full --data_path data/bbh_v2.h5
+
+# Evaluate held-out synthetic metrics + real LIGO GWTC-1 suite
+python src/evaluate.py --data_path data/bbh_v2.h5
+python src/eval_real_gwtc.py</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CLI & GRADIO DETAILS -->
+      <section id="cli-gradio">
+        <h2>Interactive Web App &amp; CLI Workflows</h2>
+        <p>
+          Because <code>BlackHoleGPT</code> executes in <strong>~120–250 ms on a standard CPU</strong> (and <strong>&lt;5 ms on a T4 GPU</strong>), it runs natively on zero-cost CPU tiers such as Hugging Face Spaces (<code>cpu-basic</code>, 2 vCPU / 16 GB RAM).
+        </p>
+        <ul>
+          <li><strong>Tab 1 — Live Real GWOSC Events:</strong> Streams 32-second 4096 Hz HDF5 recordings for <code>GW150914</code>, <code>GW170814</code>, <code>GW170104</code>, <code>GW151226</code>, and <code>GW170608</code>, whitens via 4-second off-source Welch PSD estimates, bandpasses to <code>[35, 250] Hz</code>, and computes independent <code>H1</code> vs <code>L1</code> causal coincidence within <code>|Δt| ≤ 11 ms</code>.</li>
+          <li><strong>Tab 2 — Synthetic BBH &amp; Posterior Explorer:</strong> Adjusts $m_1, m_2 \in [5, 55]\,M_\odot$, aligned spins $\chi_{1z}, \chi_{2z} \in [-0.5, 0.5]$, and luminosity distance inside real off-source LIGO H1 noise or analytical <code>aLIGOZeroDetHighPower</code> PSD noise while plotting 400 live <code>ConditionalRealNVP4D</code> posterior draws.</li>
+          <li><strong>Tab 3 — Custom Strain Upload:</strong> Accepts arbitrary 1D <code>.npy</code>, <code>.csv</code>, or <code>.h5</code> files, resamples to <code>4096</code> samples at <code>2048 Hz</code>, and exports denoised numpy arrays.</li>
+        </ul>
+      </section>
+
+      <!-- ARCHITECTURE -->
+      <section id="architecture">
+        <h2>Hybrid Neural Operator + Transformer + Flow Architecture</h2>
+        <p>
+          A critical failure mode of naive 1D encoder-decoders on gravitational waves is <strong>spectral aliasing</strong>: aggressive downsampling drops the Nyquist frequency below the <code>180–250 Hz</code> BBH merger peak. <code>BlackHoleGPT</code> keeps <code>enc1</code> (<code>L=2048</code>, Nyquist <code>512 Hz</code>) and <code>enc2</code> (<code>L=1024</code>, Nyquist <code>256 Hz</code>) high-resolution and applies a grouped <strong>1D Fourier Neural Operator</strong> (<code>SpectralConv1d</code>, <code>420</code> modes = <code>0–210 Hz</code>) directly in frequency space before compressing to <code>256</code> Transformer tokens.
+        </p>
+
+        <div class="arch-box">
+          <svg viewBox="0 0 860 255" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="BlackHoleGPT v0.2 Architecture Diagram">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+              </marker>
+            </defs>
+            <!-- Row 1: Backbone -->
+            <rect x="12" y="34" width="118" height="62" rx="9" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.6"/>
+            <text x="71" y="59" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Noisy Strain</text>
+            <text x="71" y="78" text-anchor="middle" font-size="10.5" fill="#475569">[B, 1, 4096] @ 2048Hz</text>
+
+            <line x1="130" y1="65" x2="156" y2="65" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+            <rect x="160" y="34" width="136" height="62" rx="9" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6"/>
+            <text x="228" y="57" text-anchor="middle" font-size="12" font-weight="700" fill="#14532d">Conv Enc 1 &amp; 2</text>
+            <text x="228" y="76" text-anchor="middle" font-size="10.5" fill="#475569">[B, 64, 1024] (Nyq 256Hz)</text>
+
+            <line x1="296" y1="65" x2="322" y2="65" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+            <rect x="326" y="28" width="152" height="74" rx="9" fill="#fef2f2" stroke="#e11d48" stroke-width="1.8"/>
+            <text x="402" y="53" text-anchor="middle" font-size="12" font-weight="700" fill="#881337">SpectralConv1d (FNO)</text>
+            <text x="402" y="70" text-anchor="middle" font-size="10.5" fill="#475569">420 rfft modes (0–210 Hz)</text>
+            <text x="402" y="86" text-anchor="middle" font-size="10" fill="#9f1239">FP32 complex GEMM + residual</text>
+
+            <line x1="478" y1="65" x2="504" y2="65" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+            <rect x="508" y="34" width="148" height="62" rx="9" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
+            <text x="582" y="57" text-anchor="middle" font-size="12" font-weight="700" fill="#4c1d95">4L Transformer</text>
+            <text x="582" y="76" text-anchor="middle" font-size="10.5" fill="#475569">d=128, H=8, L=256 tokens</text>
+
+            <line x1="656" y1="65" x2="684" y2="65" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+            <rect x="688" y="34" width="156" height="62" rx="9" fill="#ecfeff" stroke="#0891b2" stroke-width="1.6"/>
+            <text x="766" y="57" text-anchor="middle" font-size="12" font-weight="700" fill="#164e63">Waveform Decoder</text>
+            <text x="766" y="76" text-anchor="middle" font-size="10.5" fill="#475569">Skip-fused → [B, 1, 4096]</text>
+
+            <!-- Skip connection arc -->
+            <path d="M 402 28 Q 584 -4 766 34" fill="none" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+            <text x="584" y="15" text-anchor="middle" font-size="10" fill="#64748b">Multi-scale spectral skip connections (f1, f2)</text>
+
+            <!-- Row 2: Posterior & Signal Gate Branches -->
+            <line x1="582" y1="96" x2="582" y2="146" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+            <rect x="468" y="150" width="228" height="40" rx="8" fill="#f8fafc" stroke="#475569" stroke-width="1.4"/>
+            <text x="582" y="174" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0f172a">8-Bin Avg+Max Temporal Pool → 128-D Context</text>
+
+            <line x1="510" y1="190" x2="300" y2="212" stroke="#64748b" stroke-width="1.4" marker-end="url(#arrow)"/>
+            <line x1="582" y1="190" x2="582" y2="210" stroke="#64748b" stroke-width="1.4" marker-end="url(#arrow)"/>
+            <line x1="654" y1="190" x2="770" y2="212" stroke="#64748b" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+            <rect x="165" y="212" width="245" height="36" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+            <text x="287" y="234" text-anchor="middle" font-size="11" font-weight="700" fill="#1e40af">Point MLP: [m1 ≥ m2, χ1, χ2]</text>
+
+            <rect x="430" y="212" width="265" height="36" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.6"/>
+            <text x="562" y="234" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">ConditionalRealNVP4D: q(θ|h) 90% CI</text>
+
+            <rect x="712" y="212" width="136" height="36" rx="8" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.5"/>
+            <text x="780" y="234" text-anchor="middle" font-size="11" font-weight="700" fill="#115e59">Signal Gate: p_signal</text>
+          </svg>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Module</th><th>Role</th><th>Trainable Parameters</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>enc1, enc2, enc3</code></td><td>Nyquist-preserving 1D Conv Encoder (<code>32 → 64 → 128</code>)</td><td><code>137,760</code></td></tr>
+              <tr><td><code>spectral_op</code></td><td>Grouped 1D Fourier Neural Operator (<code>420</code> modes, <code>0–210 Hz</code>)</td><td><code>864,448</code></td></tr>
+              <tr><td><code>transformer, latent_norm</code></td><td>4-Layer Transformer Encoder (<code>d=128, H=8, ffn=512</code>)</td><td><code>793,344</code></td></tr>
+              <tr><td><code>dec1, dec2, dec3</code></td><td>Multi-scale 1D Transposed Conv Decoder with skip fusion</td><td><code>107,329</code></td></tr>
+              <tr><td><code>emb_proj, param_head</code></td><td>Spatio-temporal pooled MLP (<code>128 → 64 → 4</code>, $m_1 \ge m_2$)</td><td><code>271,044</code></td></tr>
+              <tr><td><code>posterior_flow, signal_head</code></td><td>4-Layer Conditional RealNVP Flow + Signal-Presence Gate (<code>v0.2</code>)</td><td><code>56,929</code></td></tr>
+              <tr><td><strong>Total</strong></td><td><strong>Full BlackHoleGPT v0.2.0 Budget (&lt;5.00M max)</strong></td><td><strong><code>2,230,854</code> (2.23M)</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- PHYSICS -->
+      <section id="physics">
+        <h2>General Relativity &amp; Physics-Informed Composite Loss</h2>
+
+        <h3>1. Peters–Mathews Quadrupole Chirp &amp; Kerr Ringdown (<code>src/data_gen.py</code>)</h3>
+        <p>
+          Testing <code>v0.1</code> on real LIGO detections revealed a crucial physical insight: a heavy binary like <code>GW150914</code> ($\mathcal{M}_c = 28.6\,M_\odot$) spends only <code>~0.24 s</code> above <code>30 Hz</code>, whereas a low-mass binary like <code>GW151226</code> ($\mathcal{M}_c = 8.9\,M_\odot$) fills the entire <code>1.72 s</code> window. In <code>v0.2.0</code>, the cross-platform fallback generator (when <code>pycbc</code>/<code>lalsuite</code> is unavailable on Windows) implements the exact 0PN/1PN Peters–Mathews quadrupole chirp with Kerr-calibrated merger peak frequency $G M_{\text{tot}} f_{\text{peak}} / c^3 \approx 0.058(1 + 0.25\chi_{\text{eff}})$:
+        </p>
+        <p>
+          $$f_{\text{inst}}(t) = \frac{1}{\pi}\left(\frac{G\mathcal{M}_c}{c^3}\right)^{-5/8}\left(\frac{5}{256\,\tau(t)}\right)^{3/8}, \qquad \Phi(t) = -\frac{2}{\alpha_\chi}\left(\frac{\tau(t)}{5\,G\mathcal{M}_c/c^3}\right)^{5/8} + \phi_0$$
+        </p>
+        <p>
+          where $\phi_0 \sim \mathcal{U}(0, 2\pi)$ enforces arbitrary orbital coalescence phase (and <code>±1</code> Hanford/Livingston polarity symmetry), modulated by a smooth seismic band-entry gate $\sigma((f_{\text{inst}}(t) - 30\,\text{Hz})/2.5)$ and followed by a phase-continuous Kerr $l=2, m=2$ quasi-normal mode damped sinusoid.
+        </p>
+
+        <h3>2. Nondimensionalized Wave-Equation Residual &amp; Null-Window Masking (<code>src/physics_loss.py</code>)</h3>
+        <p>
+          Raw oscillatory PDE residuals $\ddot{h} + \omega^2 h$ scale as $(2\pi f)^2 \sim 1.5 \times 10^6$, causing stiff gradients and trivial $h \to 0$ collapse. We nondimensionalize by $\omega_{\text{ref}}^2 = (2\pi \cdot 200\,\text{Hz})^2$ and mask physics and parameter terms strictly to signal-present windows ($s_i \in \{0, 1\}$, where <code>20%</code> of training batches are pure-noise null windows with $h_{\text{true}} \equiv 0$):
+        </p>
+        <p>
+          $$\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{data}} + 0.1\,\mathcal{L}_{\text{physics}}^{\text{(masked)}} + 0.5\,\mathcal{L}_{\text{param}}^{\text{(masked)}} + 0.15\,\mathcal{L}_{\text{BCE}}(p_{\text{sig}}, s) + 0.04\,\mathcal{L}_{\text{NLL}}^{\text{RealNVP}}$$
+        </p>
+        <p>
+          $$\mathcal{L}_{\text{physics}} = \frac{1}{\sum_i s_i}\sum_{i} s_i \left\| \frac{1}{\omega_{\text{ref}}^2}\left(\frac{d^2 \hat{h}_i}{dt^2} + \bigl(2\pi f_0(t; \theta_i)\bigr)^2 \hat{h}_i(t)\right) \right\|_2^2$$
+        </p>
+      </section>
+
+      <!-- INTERACTIVE GR CALCULATOR -->
+      <section id="gr-calculator">
+        <h2>Interactive GR Chirp Duration &amp; Frequency Calculator</h2>
+        <p>
+          Slide component masses $(m_1, m_2)$ and effective spin $\chi_{\text{eff}}$ to see why heavy mergers (<code>GW150914</code>: <code>35.6 + 30.6 M☉</code>) appear as brief <code>~0.25 s</code> chirps while low-mass mergers (<code>GW151226</code>: <code>13.7 + 7.7 M☉</code>) span the full 2-second LIGO window.
+        </p>
+        <div class="calc-card">
+          <div class="calc-grid">
+            <div class="calc-field">
+              <label>Primary Mass m₁ <span id="valM1">35.6 M☉</span></label>
+              <input id="calcM1" type="range" min="5" max="55" step="0.5" value="35.6" />
+            </div>
+            <div class="calc-field">
+              <label>Secondary Mass m₂ <span id="valM2">30.6 M☉</span></label>
+              <input id="calcM2" type="range" min="5" max="55" step="0.5" value="30.6" />
+            </div>
+            <div class="calc-field">
+              <label>Effective Spin χ_eff <span id="valChi">+0.00</span></label>
+              <input id="calcChi" type="range" min="-0.5" max="0.5" step="0.05" value="0.0" />
+            </div>
+          </div>
+          <div class="calc-results">
+            <div class="calc-out"><span>Chirp Mass M_c</span><strong id="outMc">28.60 M☉</strong></div>
+            <div class="calc-out"><span>Merger Peak Freq</span><strong id="outFpeak">178 Hz</strong></div>
+            <div class="calc-out"><span>In-Band Duration (&gt;30 Hz)</span><strong id="outDur">0.27 s</strong></div>
+            <div class="calc-out"><span>Kerr Ringdown τ_QNM</span><strong id="outQnm">4.0 ms</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- REAL LIGO VALIDATION -->
+      <section id="real-ligo">
+        <h2>Real-World LIGO GWTC-1 Validation (<code>H1</code> + <code>L1</code>)</h2>
+        <p>
+          In real interferometer data, ground-truth clean waveforms are unknown. We therefore validate <code>BlackHoleGPT v0.2.0</code> using four physical tests implemented in <code>src/eval_real_gwtc.py</code>:
+        </p>
+        <ol>
+          <li><strong>Independent Two-Detector (<code>H1–L1</code>) Causal Coincidence:</strong> Denoises Hanford and Livingston (3,002 km apart) completely independently and measures peak cross-correlation within the physical light-travel bound <code>|Δt| ≤ 11 ms</code>.</li>
+          <li><strong>GWTC-1 Catalog Comparison + 90% RealNVP Credible Intervals</strong> across five confirmed BBH mergers.</li>
+          <li><strong>40 Arbitrary-Phase Injections into Real Non-Gaussian Off-Source LIGO Noise</strong> (12.5 seconds prior to merger).</li>
+          <li><strong>Off-Source Pure-Noise Null Audit:</strong> Verifies suppression of false-positive chirp hallucinations on signal-free LIGO background.</li>
+        </ol>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>GWTC-1 Event</th>
+                <th>Published $\mathcal{M}_c$</th>
+                <th>Raw H1–L1 Corr</th>
+                <th>v0.2 Denoised H1–L1 Corr</th>
+                <th>Inferred Lag &amp; Polarity</th>
+                <th>v0.2 90% RealNVP CI</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>GW150914</strong> (35.6 + 30.6)</td>
+                <td><code>28.6 M☉</code></td>
+                <td><code>0.680</code></td>
+                <td><strong><code>0.755</code></strong> (2s: <code>0.22 → 0.55</code>)</td>
+                <td><code>+7.3 ms</code>, <code>-1</code> (LVK: <code>+6.9 ms</code>)</td>
+                <td><code>[9.7, 36.4] M☉</code> (pt: <code>24.4</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>GW170814</strong> (30.6 + 25.2)</td>
+                <td><code>24.1 M☉</code></td>
+                <td><code>0.408</code></td>
+                <td><strong><code>0.759</code></strong> (2s: <code>0.12 → 0.63</code>)</td>
+                <td><code>+7.8 ms</code>, <code>-1</code> (LVK: <code>~+8.0 ms</code>)</td>
+                <td><code>[10.5, 36.4] M☉</code> (pt: <strong><code>24.4</code></strong>)</td>
+              </tr>
+              <tr>
+                <td><strong>GW170608</strong> (11.0 + 7.6)</td>
+                <td><code>7.9 M☉</code></td>
+                <td><code>0.246</code></td>
+                <td><strong><code>0.429</code></strong> (+74% boost)</td>
+                <td><code>-6.3 ms</code>, <code>-1</code></td>
+                <td><code>[9.3, 39.5] M☉</code></td>
+              </tr>
+              <tr>
+                <td><strong>GW170104</strong> (30.8 + 20.0)</td>
+                <td><code>21.4 M☉</code></td>
+                <td><code>0.492</code></td>
+                <td><code>0.230</code></td>
+                <td><code>-2.9 ms</code>, <code>-1</code> (LVK: <code>~-3.0 ms</code>)</td>
+                <td><code>[9.7, 38.9] M☉</code> (pt: <code>25.8</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>GW151226</strong> (13.7 + 7.7)</td>
+                <td><code>8.9 M☉</code></td>
+                <td><code>0.236</code></td>
+                <td><code>0.172</code></td>
+                <td><code>-10.2 ms</code>, <code>-1</code></td>
+                <td><code>[10.5, 37.0] M☉</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="figure-card">
+          <img src="assets/real_ligo_benchmark.png" alt="4-panel real LIGO GWTC-1 benchmark plot" />
+          <div class="figure-caption">
+            <strong>Figure 1 — Real LIGO GWTC-1 Validation Suite:</strong> (a) Independent <code>H1</code> (red) and time-shifted inverted <code>L1</code> (blue dashed) reconstructions of <code>GW150914</code> showing flat-zero noise suppression outside the merger window and <code>0.68 → 0.76</code> merger coherence; (b) multi-event causal coherence; (c) <code>0.9202</code> mean overlap (<code>+7.7 dB</code>) across 40 arbitrary-phase injections in real off-source LIGO noise; (d) 90% Conditional RealNVP credible intervals.
+          </div>
+        </div>
+      </section>
+
+      <!-- SYNTHETIC BENCHMARKS -->
+      <section id="synthetic">
+        <h2>Synthetic Benchmarks &amp; v0.1 vs. v0.2 Comparison</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Configuration</th>
+                <th>Params</th>
+                <th>Test MSE</th>
+                <th>SNR (In → Out)</th>
+                <th>Overlap (Target &gt;0.90)</th>
+                <th>Off-Source Null RMS</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>v0.1 Fast CPU</strong> (100 samples, 2 ep)</td>
+                <td><code>2.17M</code></td>
+                <td><code>0.0132</code></td>
+                <td><code>3.33 → 10.13 dB (+6.80)</code></td>
+                <td><code>0.9537</code> (PASS)</td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <td><strong>v0.1 Full</strong> (1,000 samples, 30 ep, fixed $\phi_0=0$)</td>
+                <td><code>2.17M</code></td>
+                <td><code>0.000326</code></td>
+                <td><code>3.20 → 26.69 dB (+23.49)</code></td>
+                <td><code>0.9988</code> (PASS)</td>
+                <td><code>0.237</code></td>
+              </tr>
+              <tr>
+                <td><strong>v0.2 GR-Calibrated</strong> (5–55 M☉, random $\phi_0$, 20% null + RealNVP)</td>
+                <td><code>2.23M</code></td>
+                <td><code>0.001334</code></td>
+                <td><code>-1.85 → 11.85 dB (+13.69)</code></td>
+                <td><strong><code>0.9629</code></strong> (PASS)</td>
+                <td><strong><code>0.043</code></strong> (5.5× lower)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="figure-card">
+          <img src="assets/waveform_overlay.png" alt="Waveform reconstruction overlay and merger residual" />
+          <div class="figure-caption"><strong>Figure 2 — Held-Out Test Waveform Reconstruction:</strong> Full 2.0 s inspiral-merger-ringdown recovery and merger zoom residual from a <code>-1.4 dB</code> noisy input to <code>+12.2 dB</code> (<code>Overlap = 0.971</code>).</div>
+        </div>
+
+        <div class="figure-card">
+          <img src="assets/loss_curve.png" alt="Physics-informed training and validation loss curves" />
+          <div class="figure-caption"><strong>Figure 3 — Training Convergence:</strong> Joint convergence of waveform reconstruction MSE, dimensionless inspiral wave-equation PDE residual, and normalized parameter loss.</div>
+        </div>
+      </section>
+
+      <!-- API REFERENCE -->
+      <section id="api">
+        <h2>Python API Reference</h2>
+
+        <div class="api-card">
+          <div class="api-sig">BlackHoleGPT.from_pretrained(source="default", device=None, cache_dir=None) -&gt; BlackHoleGPT</div>
+          <p>Loads pretrained weights from a local <code>.pt</code> path, HTTPS GitHub Release URL (<code>v0.2.0</code> default, <code>8.55 MB</code>), or Hugging Face Hub repository ID (<code>"alok-108/blackhole-gpt-v1"</code>) with automatic local caching and backward-compatible <code>strict=False</code> loading.</p>
+        </div>
+
+        <div class="api-card">
+          <div class="api-sig">model.predict(noisy_strain, num_posterior_samples=400) -&gt; (denoised_1d, params_dict)</div>
+          <p>Peak-normalizes a 1D <code>[4096]</code> strain array (<code>2048 Hz</code>, <code>2.0 s</code>) and returns the reconstructed waveform alongside <code>mass1_msun</code>, <code>mass2_msun</code>, <code>chirp_mass_msun</code>, <code>spin1</code>, <code>spin2</code>, <code>signal_prob</code>, and 90% RealNVP credible intervals (<code>mass1_ci90</code>, <code>mass2_ci90</code>, <code>chirp_mass_ci90</code>).</p>
+        </div>
+
+        <div class="api-card">
+          <div class="api-sig">model.sample_posterior(noisy_strain, num_samples=400) -&gt; np.ndarray[num_samples, 4]</div>
+          <p>Draws physically ordered (<code>m1 ≥ m2</code>) samples from the 4-layer <code>ConditionalRealNVP4D</code> normalizing flow conditioned on the 128-D Transformer embedding in <code>&lt;2 ms</code> on CPU.</p>
+        </div>
+
+        <div class="api-card">
+          <div class="api-sig">SpectralConv1d(in_channels, out_channels, modes=420, groups=4)</div>
+          <p>Standalone FP32-safe PyTorch 1D Fourier Neural Operator layer executing grouped complex batched GEMM over the lowest <code>modes</code> <code>rfft</code> bins while zeroing out-of-band frequencies.</p>
+        </div>
+
+        <div class="api-card">
+          <div class="api-sig">PhysicsInformedBBHLoss(data_weight=1.0, physics_weight=0.1, param_weight=0.5, ...)</div>
+          <p>Reusable PyTorch loss module combining waveform MSE, nondimensionalized Peters–Mathews inspiral wave-equation residual via <code>torch.gradient</code>, null-window masking, signal-presence BCE, and Normalizing Flow NLL.</p>
+        </div>
+      </section>
+
+      <!-- DEPLOYMENT & TESTING -->
+      <section id="deployment">
+        <h2>Deployment, CI &amp; Verification</h2>
+        <ul>
+          <li><strong>Automated Unit &amp; Physics-Invariance Tests:</strong> Run <code>pytest</code> (mirrored on GitHub Actions Ubuntu Python 3.11 &amp; 3.12) to verify parameter budget, <code>SpectralConv1d</code> finiteness, <code>ConditionalRealNVP4D</code> sampling, null-window loss masking, and causal <code>H1–L1</code> shift/polarity recovery.</li>
+          <li><strong>PyPI Publishing:</strong> Build wheels with <code>python -m build &amp;&amp; twine check dist/*</code>, or publish via <code>scripts/publish_pypi.py</code> or the included OIDC Trusted Publisher workflow (<code>.github/workflows/publish-pypi.yml</code>).</li>
+          <li><strong>Hugging Face Hub &amp; Free Spaces:</strong> Run <code>python scripts/deploy_huggingface.py --username alok-108</code> to deploy both the pretrained Model Hub repo and the free CPU Gradio Space.</li>
+        </ul>
+      </section>
+
+      <!-- CITATION -->
+      <section id="citation">
+        <h2>Citation &amp; Author</h2>
+        <p>
+          Developed by <strong>Alok Pandey</strong> (M.Tech AI &amp; Data Science, IIT Patna · ORCID: <a href="https://orcid.org/0009-0007-7867-5939" target="_blank" rel="noopener">0009-0007-7867-5939</a> · Portfolio: <a href="https://alokpandey-nine.vercel.app/" target="_blank" rel="noopener">alokpandey-nine.vercel.app</a>). Released under the MIT License.
+        </p>
+        <div class="code-wrap">
+          <div class="code-header"><span>bibtex</span><button class="copy-btn">Copy</button></div>
+          <pre>@software{pandey2026blackholegpt,
+  title        = {BlackHoleGPT: A Physics-Informed Neural Operator, Transformer, and Normalizing Flow Prototype for Binary Black Hole Mergers},
+  author       = {Pandey, Alok},
+  year         = {2026},
+  version      = {0.2.0},
+  affiliation  = {Indian Institute of Technology Patna},
+  note         = {Open-source PyTorch &amp; GWOSC research library (ORCID: 0009-0007-7867-5939)},
+  url          = {https://github.com/alok-108/blackhole-gpt}
+}</pre>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>BlackHoleGPT v0.2.0 · MIT License · IIT Patna</span>
+        <span>
+          <a href="https://github.com/alok-108/blackhole-gpt" target="_blank" rel="noopener">GitHub</a> ·
+          <a href="https://github.com/alok-108/blackhole-gpt/releases/tag/v0.2.0" target="_blank" rel="noopener">Releases</a> ·
+          <a href="https://orcid.org/0009-0007-7867-5939" target="_blank" rel="noopener">ORCID</a>
+        </span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

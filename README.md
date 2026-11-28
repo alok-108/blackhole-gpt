@@ -1,6 +1,7 @@
 # BlackHoleGPT: Physics-Informed Foundation Model for Black Hole Mergers
 
 <p align="left">
+  <a href="https://alok-108.github.io/blackhole-gpt/"><img src="https://img.shields.io/badge/Docs-Live_Website-0f766e?logo=readthedocs&logoColor=white" alt="Live Documentation" /></a>
   <a href="https://colab.research.google.com/github/alok-108/blackhole-gpt/blob/main/notebooks/02_train_colab.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab" /></a>
   <a href="https://github.com/alok-108/blackhole-gpt/actions/workflows/ci.yml"><img src="https://github.com/alok-108/blackhole-gpt/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/alok-108/blackhole-gpt/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/Release-v0.2.0-7c3aed" alt="Release v0.2.0" /></a>
