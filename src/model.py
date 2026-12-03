@@ -502,7 +502,7 @@ class BlackHoleGPT(nn.Module):
         """Load pretrained `BlackHoleGPT` weights from local file, Hugging Face Hub, or GitHub Releases.
 
         Args:
-            source: `"default"` (checks local `checkpoints/best.pt` then GitHub Release v0.1.0),
+            source: `"default"` (checks local `checkpoints/best.pt` then GitHub Release v0.2.0, falling back to v0.1.0),
                     a local `.pt` checkpoint path, an HTTPS URL, or a Hugging Face repo ID
                     such as `"alok-108/blackhole-gpt-v1"`.
             device: Target torch device (`"cpu"` or `"cuda"`). Defaults to CUDA if available.

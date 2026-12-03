@@ -61,7 +61,7 @@
         <div class="hero">
           <h1>BlackHoleGPT</h1>
           <p>
-            A lightweight (<strong>2.23M parameters</strong>), open-source <strong>Physics-Informed 1D Fourier Neural Operator + Transformer + Conditional RealNVP Normalizing Flow</strong> for Binary Black Hole (BBH) gravitational-wave denoising, inter-detector <code>H1–L1</code> reconstruction, and millisecond Bayesian parameter estimation on CPU or Colab Free Tier.
+            A lightweight (<strong>2.23M parameters</strong>), open-source <strong>Physics-Informed 1D Fourier Neural Operator + Transformer + Conditional RealNVP Normalizing Flow</strong> for Binary Black Hole (BBH) gravitational-wave denoising, inter-detector <code>H1–L1</code> reconstruction, on CPU or Colab Free Tier. Its parameter-estimation head is experimental and not yet informative.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#quickstart">Get Started</a>
@@ -90,7 +90,7 @@
           <div class="kpi-card">
             <div class="kpi-label">Off-Source Null RMS</div>
             <div class="kpi-val">0.043</div>
-            <div class="kpi-sub">5.5× lower noise hallucination</div>
+            <div class="kpi-sub">5.5× below v0.1 (on-source fell similarly)</div>
           </div>
         </div>
 
@@ -385,7 +385,7 @@ python src/eval_real_gwtc.py</pre>
                 <td><code>0.408</code></td>
                 <td><strong><code>0.759</code></strong> (2s: <code>0.12 → 0.63</code>)</td>
                 <td><code>+7.8 ms</code>, <code>-1</code> (LVK: <code>~+8.0 ms</code>)</td>
-                <td><code>[10.5, 36.4] M☉</code> (pt: <strong><code>24.4</code></strong>)</td>
+                <td><code>[10.5, 36.4] M☉</code> (pt: <code>24.4</code>)</td>
               </tr>
               <tr>
                 <td><strong>GW170608</strong> (11.0 + 7.6)</td>
@@ -426,6 +426,7 @@ python src/eval_real_gwtc.py</pre>
       <!-- SYNTHETIC BENCHMARKS -->
       <section id="synthetic">
         <h2>Synthetic Benchmarks &amp; v0.1 vs. v0.2 Comparison</h2>
+        <p>The v0.1 score of <code>0.9988</code> is on 100 held-out samples from the same analytic generator used in training, with a zero-lag normalised inner product (noisy input: <code>0.8095</code>). The v0.2 checkpoint, trained on a different waveform family, scores <code>0.708</code> on that set, so the rows below use different test data and are not a like-for-like comparison. The off-source RMS drop comes with a similar on-source drop (<code>0.220</code> to <code>0.047</code>). The v0.2 parameter head is not yet informative.</p>
         <div class="table-wrap">
           <table>
             <thead>

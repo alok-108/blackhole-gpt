@@ -7,11 +7,12 @@
   <a href="https://github.com/alok-108/blackhole-gpt/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/Release-v0.2.0-7c3aed" alt="Release v0.2.0" /></a>
   <img src="https://img.shields.io/badge/PyTorch-2.1%2B-EE4C2C?logo=pytorch&logoColor=white" alt="PyTorch" />
   <img src="https://img.shields.io/badge/Params-2.23M_(%3C5M)-0369a1" alt="Parameters" />
-  <img src="https://img.shields.io/badge/Overlap-0.9988_(%2B23.49_dB_SNR)-059669" alt="Overlap" />
+  <img src="https://img.shields.io/badge/v0.2_real--noise_injections-overlap_0.66_to_0.92-059669" alt="v0.2 real-noise injection overlap" />
+  <img src="https://img.shields.io/badge/v0.1_synthetic_test-overlap_0.9988-64748b" alt="v0.1 synthetic test overlap" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
 </p>
 
-**BlackHoleGPT** is a lightweight (`2.17M` parameters, `< 5M` v1 budget), reproducible research prototype that combines a **1D Fourier Neural Operator (FNO)**, a **4-Layer Transformer Encoder**, and a **Physics-Informed Wave-Equation Residual Loss** to jointly denoise Binary Black Hole (BBH) gravitational-wave strain and estimate compact binary source parameters (`mass1`, `mass2`, `spin1`, `spin2`) on a **free Google Colab T4 GPU** or a **standard laptop CPU**.
+**BlackHoleGPT** is a lightweight (`2.23M` parameters in v0.2, `2.17M` in v0.1; `< 5M` budget), reproducible research prototype that combines a **1D Fourier Neural Operator (FNO)**, a **4-Layer Transformer Encoder**, and a **Physics-Informed Wave-Equation Residual Loss** to jointly denoise Binary Black Hole (BBH) gravitational-wave strain and estimate compact binary source parameters (`mass1`, `mass2`, `spin1`, `spin2`) on a **free Google Colab T4 GPU** or a **standard laptop CPU**.
 
 ---
 
@@ -34,7 +35,7 @@ Detecting and characterizing Binary Black Hole (BBH) mergers in Advanced LIGO/Vi
 - **Triple Output Heads (`v0.2.0`):**
   - **Waveform Decoder:** Multi-scale 1D Transposed Convolutions (`256 -> 1024 -> 2048 -> 4096`) with gated encoder skip connections reconstruct clean strain `[1, 4096]`.
   - **Parameter Head + 4-Layer Conditional RealNVP Normalizing Flow:** Spatio-temporal adaptive pooling + MLP (`128 -> 64 -> 4`) paired with a 4-layer affine coupling flow (`ConditionalRealNVP4D`) draws `400` posterior samples $q(m_1, m_2, \chi_1, \chi_2 \mid h)$ and `90%` credible intervals in `< 2 ms` on CPU.
-  - **Signal-Presence Gate (`p_signal`):** Trained against `20%` pure-noise null windows (`clean = 0`) to suppress false-positive noise hallucinations by `5.5x`.
+  - **Signal-Presence Gate (`p_signal`):** Trained against `20%` pure-noise null windows (`clean = 0`) to lower output on signal-free windows (see the caveat in the real-data results).
 - **Physics-Informed Composite Loss (`src/physics_loss.py`):**
   $$\mathcal{L}_{\text{total}} = 1.0\,\mathcal{L}_{\text{data}} + 0.1\,\mathcal{L}_{\text{physics}} + 0.5\,\mathcal{L}_{\text{param}}$$
   where $\mathcal{L}_{\text{physics}}$ enforces the dimensionless oscillatory inspiral wave equation
@@ -95,7 +96,7 @@ pip install git+https://github.com/alok-108/blackhole-gpt.git
 ```python
 from blackhole_gpt import BlackHoleGPT, generate_fallback_chirp_waveform
 
-# Automatically downloads & caches the 8.7 MB v0.1.0 checkpoint from GitHub Releases / HF Hub
+# Uses local checkpoints/best.pt if present, else downloads the v0.2.0 release weights (v0.1.0 as fallback)
 model = BlackHoleGPT.from_pretrained()
 
 strain = generate_fallback_chirp_waveform(mass1=35.6, mass2=30.6, spin1=0.0, spin2=0.0, distance=410.0)
@@ -164,9 +165,15 @@ python src/evaluate.py
 | **Full v0.1 Run (fixed $\phi_0=0$ chirp)** | 1,000 | 30 | 2.17M | **`0.000326`** | **`0.0132`** | **`3.20 dB → 26.69 dB (+23.49 dB)`** | **`0.9988`** (`PASS`) | `6.80 / 6.85` |
 | **Real-LIGO Calibrated v0.2 (GR $\tau^{-3/8}$, random $\phi_0$, 20% null + RealNVP Flow)** | 500 | +18 | 2.23M | **`0.001334`** | **`0.0196`** | **`-1.85 dB → 11.85 dB (+13.69 dB)`** | **`0.9629`** (`PASS`) | `10.48 / 8.95` *(+ 90% Flow CI)* |
 
-Diagnostic plots saved automatically by `python src/evaluate.py` (30-epoch, 1,000-waveform benchmark):
+**How to read these numbers.**
+- `0.9988` is the **v0.1** checkpoint on `100` held-out waveforms (of `1,000` generated) from the same analytic chirp generator used in training. The metric is a zero-lag normalised inner product (no PSD weighting, no time or phase maximisation; PyCBC not installed), and the noisy input already scores `0.8095`. It is not a real-data result.
+- Re-checked on 3 Dec 2026 (Windows, analytic backend): the dataset regenerated from commit `61bfdcc` is identical, and both the local checkpoint and the public `v0.1.0` release weights give `0.9988`. Training was not re-run.
+- The current **v0.2** checkpoint is trained on a different waveform family and scores `0.708` on that v0.1 test set. Its own `0.9629` is on `50` held-out samples of the v0.2 set (`python src/evaluate.py --data_path data/bbh_v2.h5`).
+- The v0.2 **parameter head is not yet informative**: validation mass MAE stays near `10.35 M_sun` across logged epochs and real events receive nearly the same chirp mass.
 
-### Waveform Reconstruction & Merger Residual (`Overlap = 0.9988`, `+23.49 dB` Mean SNR Gain)
+Diagnostic plots below are from the committed **v0.2** run:
+
+### Waveform Reconstruction & Merger Residual (v0.2)
 ![Waveform Reconstruction Overlay](results/waveform_overlay.png)
 
 ### Physics-Informed Training & Validation Convergence
@@ -184,13 +191,13 @@ Beyond synthetic benchmarks, `BlackHoleGPT v0.2.0` (calibrated on General Relati
 | Real GWOSC Event | Published $\mathcal{M}_c$ ($M_\odot$) | Raw Whitened `H1–L1` Merger Corr | **`v0.2` Denoised `H1–L1` Merger Corr** | Inferred `H1–L1` Lag | `v0.2` 90% RealNVP Flow CI ($M_\odot$) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **`GW150914`** (`35.6 + 30.6`) | `28.6` | `0.680` | **`0.755`** *(2s: `0.22 → 0.55`)* | **`+7.3 ms`** *(LVK: `+6.9 ms`, inv. `-1`)* | `[9.7, 36.4]` *(pt: `24.4`)* |
-| **`GW170814`** (`30.6 + 25.2`) | `24.1` | `0.408` | **`0.759`** *(2s: `0.12 → 0.63`)* | **`+7.8 ms`** *(LVK: `~+8.0 ms`, inv. `-1`)* | `[10.5, 36.4]` *(pt: **`24.4`**, err `0.3`)* |
+| **`GW170814`** (`30.6 + 25.2`) | `24.1` | `0.408` | **`0.759`** *(2s: `0.12 → 0.63`)* | **`+7.8 ms`** *(LVK: `~+8.0 ms`, inv. `-1`)* | `[10.5, 36.4]` *(pt: `24.4`)* |
 | **`GW170608`** (`11.0 + 7.6`) | `7.9` | `0.246` | **`0.429`** *(2s: `0.10 → 0.15`)* | **`-6.3 ms`** *(inv. `-1`)* | `[9.3, 39.5]` |
 | **`GW170104`** (`30.8 + 20.0`) | `21.4` | `0.492` | `0.230` | **`-2.9 ms`** *(LVK: `~-3.0 ms`, inv. `-1`)* | `[9.7, 38.9]` *(pt: `25.8`)* |
 | **`GW151226`** (`13.7 + 7.7`) | `8.9` | `0.236` | `0.172` | `-10.2 ms` | `[10.5, 37.0]` |
 
-- **Inter-Detector Coherence Boost Above Raw Whitened LIGO Strain:** Independent single-detector denoising raises mean `H1–L1` merger cross-correlation across the 5 GWTC-1 detections from **`0.4126 → 0.4691`**, reaching **`0.755` on `GW150914`** and **`0.759` on `GW170814`** (`5.2x` increase over the full 2.0s window: `0.120 → 0.628`) while zeroing out pre-merger and post-ringdown detector noise.
-- **5.5x Pure-Noise Hallucination Reduction:** Off-source real LIGO background output RMS drops from `0.237` (`v0.1`) to **`0.043` (`v0.2`)** (`0.026` on held-out synthetic null windows).
+- **Inter-Detector Coherence Boost Above Raw Whitened LIGO Strain:** Independent single-detector denoising raises mean `H1–L1` merger cross-correlation across the 5 GWTC-1 detections from **`0.4126 → 0.4691`**, reaching **`0.755` on `GW150914`** and **`0.759` on `GW170814`** (`5.2x` increase over the full 2.0s window: `0.120 → 0.628`) while zeroing out pre-merger and post-ringdown detector noise. Merger correlation rises for `GW150914`, `GW170814` and `GW170608` and falls for `GW170104` and `GW151226`.
+- **Lower Output on Noise:** Off-source real LIGO background output RMS drops from `0.237` (`v0.1`) to **`0.043` (`v0.2`)** (`0.026` on held-out synthetic null windows). On-source output RMS dropped similarly (`0.220` to `0.047`), so v0.2 is quieter overall; the normalised output barely separates signal from noise (mean signal probability `0.72` on-source, `0.62` off-source).
 - **Arbitrary-Phase Injections in Real Non-Gaussian LIGO Noise (`N = 40`):** Mean waveform overlap improves from **`0.6590 → 0.9202`** (`0.9445` at SNR `22–32`, **`+7.72 dB`** SNR gain).
 
 ![Real LIGO GWTC-1 Multi-Event Benchmark](results/real_ligo_benchmark.png)

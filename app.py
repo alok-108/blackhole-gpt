@@ -328,7 +328,7 @@ def build_demo() -> gr.Blocks:
         gr.Markdown(
             f"""
             # 🕳️ BlackHoleGPT (`v{__version__}`) — Physics-Informed Gravitational-Wave Neural Operator
-            **2.17M-parameter 1D Fourier Neural Operator (`0–210 Hz`) + 4-Layer Transformer** trained with a dimensionless post-Newtonian inspiral wave-equation residual loss.
+            **2.23M-parameter 1D Fourier Neural Operator (`0–210 Hz`) + 4-Layer Transformer** trained with a dimensionless post-Newtonian inspiral wave-equation residual loss.
             Install via `pip install blackhole-gpt` · Source & Benchmarks: [github.com/alok-108/blackhole-gpt](https://github.com/alok-108/blackhole-gpt)
             """
         )
